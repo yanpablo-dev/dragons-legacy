@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dragon's Legacy — A Lenda dos Seis Elementos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; image-rendering: crisp-edges; cursor: default; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 70%, #4a1418, #0a0610 70%); color: #e6b450; font-family: Cinzel, Georgia, serif; }
+  #loading h1 { font-size: 48px; margin: 0; letter-spacing: 3px; text-shadow: 0 0 24px #ff6a1a; }
+  #loading p { color: #c8b8a0; font-family: Georgia, serif; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="loading"><h1>DRAGON'S LEGACY</h1><p id="loading-status">Carregando...</p></div>
+<script src="js/core/util.js"></script>
+<script src="js/core/input.js"></script>
+<script src="js/core/audio.js"></script>
+<script src="js/gfx/painter.js"></script>
+<script src="js/gfx/sprites_heroes.js"></script>
+<script src="js/gfx/sprites_monsters.js"></script>
+<script src="js/gfx/sprites_bosses.js"></script>
+<script src="js/data/elements.js"></script>
+<script src="js/data/heroes.js"></script>
+<script src="js/data/enemies.js"></script>
+<script src="js/data/regions.js"></script>
+<script src="js/data/items.js"></script>
+<script src="js/data/story.js"></script>
+<script src="js/gfx/sprites_world.js"></script>
+<script src="js/gfx/fx.js"></script>
+<script src="js/game/progression.js"></script>
+<script src="js/game/save.js"></script>
+<script src="js/game/entity.js"></script>
+<script src="js/game/level.js"></script>
+<script src="js/game/combat.js"></script>
+<script src="js/game/spells.js"></script>
+<script src="js/game/player.js"></script>
+<script src="js/game/enemy.js"></script>
+<script src="js/game/boss.js"></script>
+<script src="js/game/world.js"></script>
+<script src="js/ui/ui.js"></script>
+<script src="js/ui/hud.js"></script>
+<script src="js/ui/menus.js"></script>
+<script src="js/net/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
