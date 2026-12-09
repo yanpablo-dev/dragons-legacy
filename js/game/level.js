@@ -9,17 +9,20 @@
   const bgCache = {}, tileCache = {};
 
   class Level {
-    constructor(R, mode) {
+    constructor(R, mode, site) {
       this.R = R;
-      this.mode = mode; // 'field' | 'boss'
+      this.mode = mode; // 'field' | 'boss' | 'secret' (interiores e covis secretos)
+      this.site = site || null;
       this.ice = !!R.ice;
       this.chests = []; this.shrines = []; this.npcs = []; this.signs = []; this.torches = []; this.decor = [];
       this.spawns = []; this.hazards = []; this.portal = null; this.relic = null; this.highPlats = [];
       if (mode === 'boss') this.genBoss();
+      else if (mode === 'secret') this.genSecret(site);
       else this.gen();
       this.tiles = tileCache[R.id] || (tileCache[R.id] = S.buildTiles(R));
       this.bg = bgCache[R.id] || (bgCache[R.id] = S.buildBackground(R));
       this.prerender();
+      if (DL.Scenery) DL.Scenery.build(this);
     }
     idx(tx, ty) { return ty * this.w + tx; }
     get(tx, ty) {
@@ -283,6 +286,7 @@
       }
       // baús
       for (const c of this.chests) {
+        if (c.hidden) continue;
         const x = c.x - cam.x, y = c.y - cam.y;
         if (x < -20 || x > DL.VW + 20) continue;
         if (!c.opened) {
@@ -306,6 +310,13 @@
       for (const n of this.npcs) {
         const x = n.x - cam.x, y = n.y - cam.y;
         if (x < -40 || x > DL.VW + 40) continue;
+        if (n.obj) {
+          P.glow(g, x, y - 20, 24 + Math.sin(time * 3) * 3, '#e8d79a', 0.45);
+          g.drawImage(S.props.shrine, Math.round(x - 11), Math.round(y - 34));
+          DL.FX.light(n.x, n.y - 20, 70, '#e8d79a', 0.5);
+          if (near(n, 24)) W.hint = { x: n.x, y: n.y - 44, text: 'Templo efêmero' };
+          continue;
+        }
         const set = S.mob(n.key);
         P.draw(g, S.mobFrame(n.key, 'idle', time + n.x, 2), x, y, set.ax, set.ay, n.face < 0);
         if (near(n, 24)) W.hint = { x: n.x, y: n.y - 40, text: 'Conversar' };
@@ -329,7 +340,7 @@
             g.stroke();
           }
           DL.FX.light(pt.x, pt.y - 26, 80, col, 0.6);
-          if (near(pt, 24)) W.hint = { x: pt.x, y: pt.y - 60, text: pt.kind === 'boss' ? 'Enfrentar o chefe' : 'Retornar ao mapa' };
+          if (near(pt, 24)) W.hint = { x: pt.x, y: pt.y - 60, text: pt.kind === 'boss' ? 'Enfrentar o chefe' : pt.kind === 'return' ? 'Voltar à superfície' : 'Retornar ao mapa' };
         }
       }
     }

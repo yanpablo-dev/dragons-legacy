@@ -23,7 +23,7 @@
       ferreiro: {
         name: 'Ferreiro Brom', look: 'ferreiro', lines: [
           'Armas e armaduras caem dos monstros e dos baús. Equipe tudo no Inventário ({inventory}).',
-          'Raridade importa: Comum, Incomum, Raro, Épico, Lendário... e dizem que existem itens Míticos!',
+          'Raridade importa: Comum, Incomum, Raro, Épico, Lendário... e dizem que existem itens Divinos, forjados pelos próprios deuses! Nos santuários há uma forja para melhorar seu equipamento.',
         ],
       },
       aldea: {

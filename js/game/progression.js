@@ -11,7 +11,7 @@
   Prog.newHeroRec = (id, unlocked) => ({
     unlocked, lvl: 1, xp: 0, ap: 0, sp: 0,
     attrs: { for: 0, vit: 0, def: 0, int: 0, agi: 0 },
-    skills: {}, equip: { arma: null, armadura: null, runa: null, amuleto: null },
+    skills: {}, equip: { arma: null, escudo: null, armadura: null, capacete: null, botas: null, anel: null, amuleto: null, runa: null },
   });
 
   /** Cria um perfil novo (novo jogo). */
@@ -19,7 +19,9 @@
     const p = {
       v: 1, created: Date.now(), active: startHero, heroes: {}, inv: [], gold: 40,
       potions: { vida: 3, mana: 2, elixir: 0 }, elements: ['raio', 'fogo', 'terra'], crystals: {},
-      regions: {}, region: 1, stats: { kills: 0, deaths: 0, time: 0, bosses: 0, chests: 0 }, flags: {}, finished: false,
+      regions: {}, region: 1, stats: { kills: 0, deaths: 0, time: 0, bosses: 0, chests: 0, secrets: 0, executions: 0, bestRank: 0, secretBosses: 0 }, flags: {}, finished: false,
+      // expansão
+      divine: null, mats: { frag: 0, ess: 0 }, quests: {}, story: {}, ngp: 0, legacy: [], titles: [], secretBosses: {}, eventsSeen: 0,
     };
     for (const id of DL.HERO_ORDER) {
       const H = DL.HEROES[id];
@@ -27,10 +29,24 @@
       if (H.unlock.start) p.heroes[id].equip.arma = DL.makeItem({ lvl: 1, rarity: 0, type: 'arma', cls: id });
     }
     p.heroes[startHero].unlocked = true;
-    for (const R of DL.REGIONS) p.regions[R.id] = { unlocked: R.id === 1, done: false, chests: [], secret: false, kills: 0, visited: false };
+    for (const R of DL.REGIONS) p.regions[R.id] = Prog.newRegionRec(R.id === 1);
     return p;
   };
 
+  Prog.newRegionRec = (unlocked) => ({ unlocked, done: false, chests: [], secret: false, kills: 0, visited: false, found: [], noHitBoss: false });
+  /** Completa campos que versões antigas do save não tinham. */
+  Prog.migrate = function (p) {
+    for (const id of DL.HERO_ORDER) {
+      const h = p.heroes[id];
+      if (!h) continue;
+      for (const sl of DL.SLOTS) if (h.equip[sl.id] === undefined) h.equip[sl.id] = null;
+    }
+    for (const k in p.regions) { const r = p.regions[k]; if (!r.found) r.found = []; }
+    if (!p.mats) p.mats = { frag: 0, ess: 0 };
+    for (const k of ['secrets', 'executions', 'bestRank', 'secretBosses']) if (p.stats[k] === undefined) p.stats[k] = 0;
+    if (p.divine && DL.Divine) DL.Divine.migrate(p.divine);
+    return p;
+  };
   Prog.P = () => DL.profile;
   Prog.hero = (id) => DL.profile.heroes[id || DL.profile.active];
   Prog.rank = (id, node) => (Prog.hero(id).skills[node] || 0);
@@ -48,27 +64,37 @@
     }
     const r = (n) => h.skills[n] || 0;
     const mastery = r('a4') > 0;
+    const dv = DL.Divine ? DL.Divine.mods(id) : null;
+    const dm = (k, d = 0) => (dv && dv[k] !== undefined ? dv[k] : d);
+    const ngHp = 1 + 0.05 * (DL.profile.ngp || 0);
     const st = {
-      maxHp: Math.round((b.hp + gr.hp * (L - 1) + a.vit * 12 + (eq.hp || 0)) * (1 + 0.1 * r('b1'))),
+      maxHp: Math.round((b.hp + gr.hp * (L - 1) + a.vit * 12 + (eq.hp || 0)) * (1 + 0.1 * r('b1')) * (1 + dm('hpPct')) * ngHp),
       maxMp: Math.round((b.mp + gr.mp * (L - 1) + a.int * 6 + (eq.mp || 0)) * (1 + 0.15 * r('c1'))),
-      str: (b.str + gr.str * (L - 1) + a.for * 2 + (eq.atk || 0)) * (1 + 0.08 * r('a1')),
-      mag: b.mag + gr.mag * (L - 1) + a.int * 2.2 + (eq.mag || 0),
-      def: (b.def + gr.def * (L - 1) + a.def * 1.8 + (eq.def || 0)) * (1 + 0.1 * r('b2')),
-      spd: Math.min(1.6, b.spd * (1 + a.agi * 0.012 + (eq.spd || 0))),
-      crit: Math.min(0.6, b.crit + a.agi * 0.006 + (eq.crit || 0) + 0.04 * r('a2') + (mastery && id === 'arqueira' ? 0.1 : 0)),
-      critDmg: 1.6 + (eq.critDmg || 0),
+      str: (b.str + gr.str * (L - 1) + a.for * 2 + (eq.atk || 0)) * (1 + 0.08 * r('a1')) * (1 + dm('atkPct')),
+      mag: (b.mag + gr.mag * (L - 1) + a.int * 2.2 + (eq.mag || 0)) * (1 + dm('magPct')),
+      def: (b.def + gr.def * (L - 1) + a.def * 1.8 + (eq.def || 0)) * (1 + 0.1 * r('b2')) * (1 + dm('defPct')),
+      spd: Math.min(1.9, b.spd * (1 + a.agi * 0.012 + (eq.spd || 0) + dm('spd'))),
+      crit: Math.min(0.6, b.crit + a.agi * 0.006 + (eq.crit || 0) + 0.04 * r('a2') + (mastery && id === 'arqueira' ? 0.1 : 0) + dm('crit')),
+      critDmg: 1.6 + (eq.critDmg || 0) + dm('critDmg'),
+      hpRegen: (eq.regen || 0) + dm('regenFlat'),
+      res: Math.min(0.75, (eq.res || 0) + dm('res')),
+      parryBonus: dm('parry'),
       mpRegen: (2.5 + a.int * 0.15 + (eq.mpRegen || 0)) * (1 + 0.2 * r('c1')),
       elem: {},
       specialMult: 1 + 0.25 * r('a3'), specialCost: 1 - 0.15 * r('a3'),
-      dodgeCd: 0.6 * (1 - 0.25 * r('b3')), parryWin: 0.16 + 0.06 * r('b3'), secondWind: r('b4') > 0,
+      dodgeCd: 0.6 * (1 - 0.25 * r('b3')) * (1 - dm('dodgeCd')), parryWin: 0.16 + 0.06 * r('b3') + dm('parry'), secondWind: r('b4') > 0,
       comboCost: 1 - 0.2 * r('c3'), comboMult: 1 + 0.2 * r('c3'),
       ultRate: 1 + 0.35 * r('c4'), ultMult: 1 + 0.25 * r('c4'),
       mastery, atkSpeed: mastery && id === 'espadachim' ? 1.2 : 1, spellCost: mastery && id === 'mago' ? 0.75 : 1,
-      pierce: mastery && id === 'arqueira' ? 1 : 0, petMult: mastery && id === 'domador' ? 1.6 : 1, regen: mastery && id === 'paladino' ? 0.015 : 0,
+      pierce: mastery && id === 'arqueira' ? 1 : 0, petMult: mastery && id === 'domador' ? 1.6 : 1, regen: (mastery && id === 'paladino' ? 0.015 : 0) + dm('regenPct'),
+      extraJumps: dm('jumps'), goldMult: 1 + dm('gold'), healMult: 1 + dm('heal'),
     };
     for (const el of DL.ELEMENTS) {
-      st.elem[el] = 1 + (eq.elem || 0) + 0.12 * r('c2') + (eq[el] || 0) + (DL.profile.crystals[el] ? 0.25 : 0) + (H.affinity === el ? 0.15 : 0);
+      st.elem[el] = 1 + (eq.elem || 0) + 0.12 * r('c2') + (eq[el] || 0) + (DL.profile.crystals[el] ? 0.25 : 0) + (H.affinity === el ? 0.15 : 0) + dm(el);
     }
+    // efeitos especiais de equipamentos divinos equipados
+    st.itemFx = {};
+    for (const s in h.equip) { const it = h.equip[s]; if (it && it.fx) st.itemFx[it.fx] = it.divine; }
     return st;
   };
 
@@ -122,6 +148,7 @@
     const h = Prog.hero(id);
     h.skills[node] = (h.skills[node] || 0) + 1;
     h.sp--;
+    if (DL.Save.autosave) DL.Save.autosave('Habilidade aprendida');
     return true;
   };
 
@@ -132,7 +159,7 @@
     p.inv.push(it);
     return true;
   };
-  Prog.canEquip = (id, it) => it.type !== 'arma' || it.cls === id;
+  Prog.canEquip = (id, it) => it.type !== 'arma' || !it.cls || it.cls === id;
   Prog.equip = function (id, it) {
     if (!Prog.canEquip(id, it)) return false;
     const p = DL.profile, h = Prog.hero(id);
@@ -165,7 +192,7 @@
     const s = it.stats;
     let v = 0;
     for (const k in s) {
-      const w = { atk: 3, mag: 3, def: 2.5, hp: 0.4, mp: 0.4, crit: 120, critDmg: 40, spd: 120, mpRegen: 4, elem: 90 }[k] || 70;
+      const w = { atk: 3, mag: 3, def: 2.5, hp: 0.4, mp: 0.4, crit: 120, critDmg: 40, spd: 120, mpRegen: 4, elem: 90, regen: 6, res: 110 }[k] || 70;
       v += s[k] * w;
     }
     return v;

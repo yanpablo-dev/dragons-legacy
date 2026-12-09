@@ -25,7 +25,8 @@
   /** Mundo (pixels da fase) → coordenadas da interface 1280x720. */
   G.toScreenUI = (wx, wy) => {
     const cam = (G.world && G.world.drawCam) || { x: 0, y: 0 };
-    return { x: (wx - cam.x) * (DL.UIW / DL.VW), y: (wy - cam.y) * (DL.UIH / DL.VH) };
+    const r = DL.Cinema ? DL.Cinema.src(cam) : { x: 0, y: 0, z: 1 };
+    return { x: (wx - cam.x - r.x) * r.z * (DL.UIW / DL.VW), y: (wy - cam.y - r.y) * r.z * (DL.UIH / DL.VH) };
   };
   G.toggleFullscreen = function () {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -147,6 +148,7 @@
       if (I.pressed('inventory')) { DL.Audio.sfx('menu'); return G.pushOverlay('heromenu'); }
       if (I.pressed('map')) { DL.Audio.sfx('menu'); return G.pushOverlay('heromenu', { tab: 4 }); }
       W.update(dt);
+      DL.Cinema.update(dt);
     },
     draw(dt) {
       const W = G.world;
@@ -154,7 +156,8 @@
       // mundo pixelado ampliado
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(low, 0, 0, DL.VW, DL.VH, ox, oy, DL.UIW * scale, DL.UIH * scale);
+      const r = DL.Cinema.src(W.drawCam);
+      ctx.drawImage(low, r.x, r.y, r.w, r.h, ox, oy, DL.UIW * scale, DL.UIH * scale);
       ctx.setTransform(scale, 0, 0, scale, ox, oy);
       FX.drawTexts(ctx, G.toScreenUI, 1);
       if (G.card) {

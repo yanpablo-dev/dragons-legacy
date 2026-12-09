@@ -24,6 +24,9 @@
       this.hurtT = 0; this.castT = 0; this.dead = false; this.deadT = 0; this.hazardCd = 0; this.secondWindUsed = false;
       this.lastSafe = { x: this.x, y: this.y };
       this.elIdx = 0; this.prevEl = null;
+      // expansão: energia divina, Ascensão, contra-ataque, ataques aéreos e execuções
+      this.divE = 0; this.ascT = 0; this.divCd = 0; this.furyT = 0; this.hasteT = 0; this.reflectT = 0; this.defBuffT = 0; this.blood = 0;
+      this.counterT = 0; this.airHits = 0; this.plunge = false; this.pdUsed = false; this.execT = 0;
       this.inp = DL.Input; // fonte de entrada (local ou remota no co-op)
       this.setHero(id, true);
     }
@@ -67,8 +70,9 @@
     update(dt, W) {
       const st = this.st;
       this.animT += dt;
-      for (const k of ['inv', 'invuln', 'flashT', 'dodgeCd', 'specialCd', 'spellCd', 'comboCd', 'potionCd', 'comboWin', 'stoneT', 'hazardCd', 'jumpBuf', 'coyote', 'castT']) if (this[k] > 0) this[k] -= dt;
+      for (const k of ['inv', 'invuln', 'flashT', 'dodgeCd', 'specialCd', 'spellCd', 'comboCd', 'potionCd', 'comboWin', 'stoneT', 'hazardCd', 'jumpBuf', 'coyote', 'castT', 'counterT', 'execT']) if (this[k] > 0) this[k] -= dt;
       const status = C.tickStatus(W, this, dt, true);
+      if (DL.Divine) DL.Divine.update(W, this, dt);
       if (this.dead) {
         this.deadT += dt;
         this.vx = U.approach(this.vx, 0, 400 * dt);
@@ -78,9 +82,12 @@
       // regeneração e buffs
       this.mp = Math.min(st.maxMp, this.mp + st.mpRegen * dt);
       if (st.regen) this.hp = Math.min(st.maxHp, this.hp + st.maxHp * st.regen * dt);
+      if (st.hpRegen) this.hp = Math.min(st.maxHp, this.hp + st.hpRegen * dt);
       if (this.regenT > 0) { this.regenT -= dt; this.hp = Math.min(st.maxHp, this.hp + st.maxHp * 0.02 * dt); }
       if (this.shieldT > 0) { this.shieldT -= dt; if (this.shieldT <= 0) this.shieldHP = 0; }
 
+      // agarrado por um troll
+      if (this.grabbed && DL.AI && DL.AI.updateGrabbed(this, W, dt)) return;
       // Ultimate: Dança das Lâminas
       if (this.danceT > 0) { this.updateDance(dt, W); return; }
 
@@ -88,7 +95,7 @@
       const rooted = status.root;
       const slow = status.slow;
       const locked = this.state !== 'normal' || stunned || W.cutscene;
-      const dir = locked ? 0 : this.inp.dirX();
+      const dir = locked ? 0 : this.inp.dirX() * (W.chaos && W.chaos.mirror ? -1 : 1);
 
       if (!W.cutscene && !stunned) this.handleInput(dt, W, dir);
 
@@ -112,7 +119,7 @@
       if (this.state === 'normal') {
         if (this.blocking || rooted) this.vx = U.approach(this.vx, 0, 900 * dt);
         else {
-          const max = 100 * st.spd * slow;
+          const max = 100 * st.spd * slow * (this.hasteT > 0 ? 1.45 : 1);
           const acc = this.onGround ? (this.onIce ? 260 : 1200) : 720;
           const fric = this.onGround ? (this.onIce ? 120 : 1500) : 300;
           if (dir) { this.vx = U.approach(this.vx, dir * max, acc * dt); this.face = dir; }
@@ -128,8 +135,17 @@
       const vyBefore = this.vy;
       this.grav = this.dashT > 0 ? 0 : 1;
       this.physics(W.level, dt);
-      if (this.onGround) { this.coyote = 0.1; this.jumps = this.maxJumps(); this.airDash = true; }
-      if (this.landed) { FX.dust(this.cx, this.feet, vyBefore > 300 ? 8 : 4); A('land', 0.6); }
+      if (this.onGround) { this.coyote = 0.1; this.jumps = this.maxJumps(); this.airDash = true; this.airHits = 0; }
+      if (this.landed) {
+        FX.dust(this.cx, this.feet, vyBefore > 300 ? 8 : 4); A('land', 0.6);
+        if (this.plunge) this.plungeLand(W);
+      }
+      if (this.plunge && !this.onGround) {
+        this.vy = Math.max(this.vy, 520);
+        this.vx = U.approach(this.vx, 0, 600 * dt);
+        if (Math.random() < 0.6) FX.burst(this.cx, this.y, { n: 1, colors: ['#ffffff', DL.Divine && DL.Divine.slashColor(this) || '#ffe9a0'], spd: 10, life: 0.25, grav: -100, size: 2 });
+        Sp.hitRect(W, { x: this.x - 4, y: this.feet - 6, w: this.w + 8, h: 14 }, { dmg: st.str * 0.6, knock: 80, src: 'melee', silent: true }, 'p', this.plungeHits || (this.plungeHits = new Set()));
+      }
 
       // segurança/perigos
       const L = W.level;
@@ -156,7 +172,19 @@
       }
     }
 
-    maxJumps() { return (this.H.doubleJump || DL.Prog.hasElement('ar')) ? 2 : 1; }
+    maxJumps() { return ((this.H.doubleJump || DL.Prog.hasElement('ar')) ? 2 : 1) + (this.st.extraJumps || 0); }
+    /** Ataque mergulhado: impacto em área ao tocar o chão. */
+    plungeLand(W) {
+      this.plunge = false;
+      this.plungeHits = null;
+      this.state = 'cast'; this.castT = 0.22;
+      const st = this.st, col = (DL.Divine && DL.Divine.slashColor(this)) || '#ffe9a0';
+      Sp.boom(W, this.cx, this.feet - 6, 34, st.str * 1.7, null, 'p', { colors: [col, '#ffffff', '#c8a070'], sfx: 'earth', knock: 220, heavy: true });
+      for (const d of [-1, 1]) Sp.wave(W, { x: this.cx + d * 12, y: this.feet, dir: d, spd: 200, dmg: st.str * 0.6, w: 12, h: 12, life: 0.35, color: col });
+      FX.shake(4, 0.25);
+      FX.dust(this.cx, this.feet, 14);
+      if (DL.Style) DL.Style.bonus(W, 40, 'Mergulho');
+    }
     inHazard(L) {
       const l = Math.floor((this.x + 2) / T), r = Math.floor((this.x + this.w - 2) / T);
       const t = Math.floor(this.y / T), b = Math.floor((this.y + this.h - 1) / T);
@@ -202,17 +230,27 @@
       if (this.inp.pressed('dodge') && this.dodgeCd <= 0 && (this.state === 'normal' || this.state === 'attack') && (this.onGround || this.airDash)) {
         if (dir) this.face = dir;
         if (!this.onGround) { this.airDash = false; this.vy = Math.min(this.vy, -40); }
-        this.state = 'dodge'; this.dodgeT = 0.32; this.inv = Math.max(this.inv, 0.3); this.dodgeCd = st.dodgeCd;
+        this.state = 'dodge'; this.dodgeT = 0.32; this.inv = Math.max(this.inv, 0.3); this.dodgeCd = st.dodgeCd; this.pdUsed = false; this.plunge = false;
         this.atk = null; this.blocking = false;
         A('dodge');
         return;
       }
+      // execução: golpe forte perto de um inimigo atordoado ou quase morto
+      if (this.inp.pressed('heavy') && free && DL.Style) {
+        const t = DL.Style.execTarget(W, this);
+        if (t) { DL.Style.execute(W, this, t); return; }
+      }
+      // ataque mergulhado: baixo + ataque (ou golpe forte) no ar
+      if (!this.onGround && free && !this.plunge && ((this.inp.pressed('attack') && this.inp.down('down')) || this.inp.pressed('heavy'))) {
+        this.plunge = true; this.vy = 420; this.plungeHits = new Set(); A('swing', 0.9);
+        return;
+      }
       // ataques
-      if (this.inp.pressed('attack')) {
+      if (this.inp.pressed('attack') && !this.plunge) {
         if ((this.state === 'attack') && this.atk && this.atk.t > this.atk.def.dur * 0.35) this.queued = true;
         else if (free) this.startAttack(this.comboWin > 0 ? this.comboIdx : 0);
       }
-      if (this.inp.pressed('heavy') && free) this.startAttack(-1);
+      if (this.inp.pressed('heavy') && free && this.onGround) this.startAttack(-1);
       // especial
       if (this.inp.pressed('special') && (free || this.state === 'attack')) {
         const S2 = this.H.special;
@@ -289,11 +327,17 @@
       let def;
       if (idx < 0) def = H.heavy;
       else {
-        if (!this.onGround) idx = 0;
+        // combo aéreo: até 3 golpes no ar, com o herói "pairando" um pouco
+        if (!this.onGround) {
+          if (this.airHits >= 3) return;
+          idx = this.airHits % Math.min(3, H.combo.length);
+          this.airHits++;
+          this.vy = Math.min(this.vy, -40);
+        }
         def = H.combo[idx % H.combo.length];
       }
       this.state = idx < 0 ? 'heavy' : 'attack';
-      this.atk = { def, t: 0, idx, hits: new Set(), fired: false, quaked: false };
+      this.atk = { def, t: 0, idx, hits: new Set(), fired: false, quaked: false, air: !this.onGround };
       this.queued = false;
       this.blocking = false;
       const dir = this.inp.dirX();
@@ -313,7 +357,11 @@
       if (def.hit && a.t >= def.hit[0] && a.t <= def.hit[1]) {
         const R = this.attackRect(def.box);
         const el = def.el || null;
-        Sp.hitRect(W, R, { dmg: st.str * def.mult, el, knock: def.knock || 120, src: 'melee', heavy: this.state === 'heavy', critBonus: this.state === 'heavy' ? 0.1 : 0 }, 'p', a.hits);
+        const counter = this.counterT > 0;
+        const n0 = a.hits.size;
+        Sp.hitRect(W, R, { dmg: st.str * def.mult * (a.air ? 1.1 : 1), el, knock: a.air ? 60 : def.knock || 120, src: 'melee', heavy: this.state === 'heavy', critBonus: this.state === 'heavy' ? 0.1 : 0, counter, air: a.air, crit: counter ? true : undefined }, 'p', a.hits);
+        if (counter && a.hits.size > n0) { this.counterT = 0; if (DL.Style) DL.Style.counterHit(W, this); }
+        if (a.air && a.hits.size > n0) this.vy = Math.min(this.vy, -30);
         if (def.quake && !a.quaked) {
           a.quaked = true;
           FX.shake(def.shake || 3, 0.2);
@@ -329,7 +377,8 @@
       }
       if (a.t >= def.dur) {
         const H = this.H;
-        if (this.queued && this.state === 'attack' && a.idx + 1 < H.combo.length) this.startAttack(a.idx + 1);
+        if (this.queued && this.state === 'attack' && a.air && !this.onGround) this.startAttack(0);
+        else if (this.queued && this.state === 'attack' && a.idx + 1 < H.combo.length) this.startAttack(a.idx + 1);
         else {
           this.state = 'normal';
           this.comboIdx = this.state === 'heavy' ? 0 : (a.idx + 1) % H.combo.length;
@@ -352,7 +401,7 @@
         const ang = n > 1 ? (i - (n - 1) / 2) * (s.spread || 0.1) : 0;
         Sp.proj(W, {
           x: this.cx + this.face * 10, y: this.feet - 19, vx: Math.cos(ang) * this.face * s.spd, vy: Math.sin(ang) * s.spd,
-          r: R, kind: s.kind, dmg: base * s.mult, pierce: (s.pierce || 0) + (s.kind.includes('arrow') ? st.pierce : 0), life: 1.3,
+          r: R, kind: s.kind, dmg: base * s.mult * (this.counterT > 0 ? 1.6 : 1), pierce: (s.pierce || 0) + (s.kind.includes('arrow') ? st.pierce : 0), life: 1.3,
           ghost: s.kind === 'arcane', explode: s.explode || 0, explodeDmg: base * s.mult * 0.8, knock: 90, homing: s.kind === 'bolt' ? 2 : 0,
         });
       }
@@ -379,6 +428,8 @@
 
     onHurt(dir, knock, info) {
       if (this.danceT > 0) return;
+      this.plunge = false;
+      if (this.ascT > 0 && DL.Divine && DL.Divine.godId() === 'ares') { this.inv = 0.4; this.flashT = 0.12; return; } // Avatar da Guerra: imparável
       this.inv = 0.75;
       this.flashT = 0.12;
       if (this.state === 'cast' && this.castT > 0) return; // conjurando: super armadura
@@ -444,24 +495,42 @@
       if (this.inv > 0 && this.state !== 'dodge' && Math.floor(time * 20) % 2) alpha = 0.45;
       if (this.flashT > 0) fr = P.flash(fr, '#ffffff');
       else if (this.status.paralyze) fr = P.flash(fr, '#ffe94a');
+      if (DL.Divine) DL.Divine.drawHero(g, cam, this, time);
       if (this.state === 'dodge') P.draw(g, P.flash(fr, '#9ff3ff'), x - this.face * 8, y, set.ax, set.ay, this.face < 0, 0.3);
+      if (this.hasteT > 0) P.draw(g, P.flash(fr, '#7fd8ff'), x - this.vx * 0.06, y, set.ax, set.ay, this.face < 0, 0.25);
+      if (this.ascT > 0 && DL.Divine && DL.Divine.god()) fr = P.flash(fr, DL.Divine.god().color, 0.25);
+      if (this.counterT > 0 && Math.floor(time * 16) % 2) P.glow(g, x, y - 13, 16, '#9ff3ff', 0.35);
       P.draw(g, fr, x, y, set.ax, set.ay, this.face < 0, alpha);
       // arco do golpe
       const a = this.atk;
       if (a && a.def.hit && a.t >= a.def.hit[0] - 0.03 && a.t <= a.def.hit[1] + 0.06) {
         const R = this.attackRect(a.def.box);
         const cx = R.x + R.w / 2 - cam.x, cy = R.y + R.h / 2 - cam.y;
-        const col = this.state === 'heavy' ? '#ffe9a0' : '#ffffff';
+        const dcol = DL.Divine && DL.Divine.slashColor(this);
+        const col = dcol || (this.state === 'heavy' ? '#ffe9a0' : '#ffffff');
+        const heavy = this.state === 'heavy', f = this.face;
+        const kind = this.id === 'domador' ? 'thrust' : this.id === 'paladino' ? 'smash' : this.id === 'espadachim' ? 'iai' : 'arc';
         g.globalAlpha = 0.75;
         g.strokeStyle = col;
-        g.lineWidth = this.state === 'heavy' ? 3 : 2;
-        g.beginPath();
         const r = Math.max(R.w, R.h) * 0.55;
-        const s0 = this.face > 0 ? -1.3 : Math.PI - 1.3 + 0.0;
-        if (this.face > 0) g.arc(cx - R.w * 0.3, cy, r, -1.2, 1.2);
-        else g.arc(cx + R.w * 0.3, cy, r, Math.PI - 1.2, Math.PI + 1.2);
-        void s0;
-        g.stroke();
+        if (kind === 'thrust' && !heavy) {
+          // lança: estocada reta com ponta brilhante
+          g.lineWidth = 2;
+          g.beginPath(); g.moveTo(cx - f * R.w * 0.5, cy); g.lineTo(cx + f * R.w * 0.55, cy); g.stroke();
+          P.poly(g, [[cx + f * R.w * 0.55, cy - 3], [cx + f * (R.w * 0.55 + 6), cy], [cx + f * R.w * 0.55, cy + 3]], col);
+        } else if (kind === 'iai' && !heavy) {
+          // katana: dois cortes finos e rápidos
+          g.lineWidth = 1;
+          for (const o of [-3, 3]) { g.beginPath(); g.moveTo(cx - f * R.w * 0.5, cy + o - 6); g.lineTo(cx + f * R.w * 0.5, cy + o + 6); g.stroke(); }
+        } else {
+          g.lineWidth = heavy || kind === 'smash' ? (kind === 'smash' ? 4 : 3) : 2;
+          g.beginPath();
+          const span = kind === 'smash' ? 1.5 : 1.2;
+          if (f > 0) g.arc(cx - R.w * 0.3, cy, r, -span, span);
+          else g.arc(cx + R.w * 0.3, cy, r, Math.PI - span, Math.PI + span);
+          g.stroke();
+        }
+        if (dcol) P.glow(g, cx, cy, r, dcol, 0.25);
         g.globalAlpha = 1;
       }
       // escudos

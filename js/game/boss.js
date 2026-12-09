@@ -305,6 +305,54 @@
     ],
   };
 
+  /** Golpes de fase 3 (desafio maior): cada chefe ganha um repertório final. */
+  const PLUS = {
+    gorlak: [
+      M.rain({ kind: 'rock', n: 7, interval: 0.2, mult: 0.7, target: 'mix', pose: 'atk1', w: 0.8, phase: 2 }),
+      M.charge({ spd: 300, mult: 1.2, windup: 0.6, w: 1, phase: 3 }),
+      M.summon({ type: ['goblin', 'orc'], n: 2, max: 4, w: 0.6, phase: 3 }),
+    ],
+    aranha_rainha: [
+      M.rain({ kind: 'icicle', n: 14, interval: 0.1, mult: 0.55, target: 'arena', floor: 4, floorKind: 'sand', floorStatus: { type: 'slow', dur: 1.5, chance: 1, pow: 0.5 }, status: { type: 'poison', dur: 4, chance: 0.6, pow: 6 }, pose: 'atk', phase: 3 }),
+      M.charge({ spd: 360, mult: 1.1, windup: 0.5, dur: 1.4, pose: 'atk', runPose: 'run', phase: 3 }),
+    ],
+    rei_troll: [
+      M.volley({ kind: 'boulder', n: 4, arc: true, r: 9, mult: 0.85, pose: 'heavy', interval: 0.4, sfx: 'swingHeavy', phase: 3 }),
+      M.leap({ mult: 1.4, jump: 560, waveH: 24, phase: 3, w: 1.2 }),
+    ],
+    dragao_fogo: [
+      M.breath({ kind: 'fireball', el: 'fogo', angle0: 0.05, angle1: 0.95, sweep: true, dur: 2.4, mult: 0.9, status: { type: 'burn', dur: 4, chance: 0.6, pow: 8 }, phase: 3 }),
+      M.rain({ kind: 'meteor', n: 12, interval: 0.18, mult: 0.75, el: 'fogo', target: 'arena', floor: 4, floorKind: 'lavafloor', phase: 3 }),
+    ],
+    dragao_gelo: [
+      M.beam({ heights: [18, 46], gap: 0.9, mult: 1.0, el: 'ar', color: '#9ff3ff', windup: 0.9, sfx: 'block', phase: 3 }),
+      M.flight({ alt: 40, spd: 180, drop: 2.2, passes: 3, dropKind: 'icicle', phase: 3 }),
+    ],
+    mago_supremo: [
+      M.teleport({ phase: 2, w: 1.2 }),
+      M.beam({ heights: [16, 40, 64], gap: 0.7, mult: 0.9, el: 'trevas', color: '#b35cff', sfx: 'dark', windup: 0.9, phase: 3 }),
+    ],
+    ciclope_ancestral: [
+      M.summon({ type: ['troll', 'ciclope'], n: 1, max: 2, phase: 3, w: 0.6 }),
+      M.beam({ heights: [16, 34, 52, 34, 16], gap: 0.55, mult: 0.95, el: 'luz', color: '#ff3a3a', windup: 0.9, sfx: 'light', phase: 3 }),
+    ],
+  };
+  // todos os chefes principais ganham uma terceira fase
+  for (const id in PLUS) { const D = DL.BOSSES[id]; if (D && D.phases.length < 2) D.phases = D.phases.concat([0.25]); }
+  /** Ajuste geral de dificuldade (desafiador, mas justo). */
+  const DIFF = { hp: 1.3, dmg: 1.2, comboP: [0, 0.3, 0.45], exhaust: 1.6, stunCd: 4 };
+  DL.BOSS_DIFF = DIFF;
+
+  /** Golpes extras da Nova Jornada+. */
+  function NGP_MOVES(id) {
+    const flying = DL.BOSSES[id] && DL.BOSSES[id].flying;
+    return [
+      M.rain({ kind: 'lightning', el: 'raio', n: 7, interval: 0.2, mult: 0.7, target: 'mix', sh: 100, pose: 'cast', startSfx: 'lightning', w: 0.6, phase: 1 }),
+      flying ? M.rain({ kind: 'meteor', n: 6, interval: 0.25, mult: 0.8, target: 'mix', w: 0.5, phase: 2 }) : M.leap({ mult: 1.3, jump: 480, w: 0.5, phase: 2 }),
+    ];
+  }
+  DL.BossMoves = { M, MOVES };
+
   // ---- MALDRAK ------------------------------------------------------------------------------
   const MAL = {};
   // Fase 1
@@ -457,18 +505,24 @@
       const D = DL.BOSSES[id];
       super(x - D.w / 2, y - D.h, D.w, D.h);
       this.id = id; this.D = D; this.lvl = lvl; this.isBoss = true;
-      this.maxHp = this.hp = D.hp;
-      this.dmg = D.dmg;
+      const ng = (DL.profile && DL.profile.ngp) || 0;
+      this.maxHp = this.hp = Math.round(D.hp * DIFF.hp * (1 + 0.6 * ng) * (D.secret ? 1 + 0.08 * Math.max(0, lvl - 20) : 1));
+      this.dmg = D.dmg * DIFF.dmg * (1 + 0.25 * ng);
+      this.chain = 0; this.stunCd = 0; this.enraged = false;
       this.def = lvl * 1.1;
       this.weak = D.weak; this.resist = D.resist; this.name = D.name; this.title = D.title;
       this.phase = 1; this.cur = null; this.cd = 1.2; this.face = -1;
       this.pose = 'idle'; this.poseT = 0; this.animT = 0; this.flashT = 0; this.stunT = 0;
       this.intro = true; this.dead = false; this.deathT = 0; this.invuln = false; this.tele = false;
-      this.walk = id === 'gorlak' ? 70 : id === 'aranha_rainha' ? 80 : 50;
+      this.walk = D.walk || (id === 'gorlak' ? 70 : id === 'aranha_rainha' ? 80 : 50);
       this.speedMul = 1; this.status = {}; this.dmgTakenMult = 1; this.lastMove = '';
       this.poise = 99; this.sprite = D.sprite; this.flyMode = false; this.finalCd = 0;
-      this.hover = id === 'mago_supremo';
-      this.moves = id === 'maldrak' ? MAL.p1 : MOVES[id];
+      this.hover = id === 'mago_supremo' || !!D.hover;
+      this.moves = id === 'maldrak' ? MAL.p1 : D.moves ? D.moves(M) : MOVES[id];
+      // Nova Jornada+: golpes extras para todos os chefes
+      if (PLUS[id]) this.moves = this.moves.concat(PLUS[id]);
+      if (ng && id !== 'maldrak') this.moves = this.moves.concat(NGP_MOVES(id));
+      else if (ng && id === 'maldrak') { this.ngp = true; }
     }
     get look() { return S.DRAGON_LOOKS[this.sprite] || null; }
     hurtbox() {
@@ -485,7 +539,10 @@
     faceP(W) { this.face = U.sign(W.player.cx - this.cx) || this.face; }
     stun(t) {
       if (this.cur && this.cur.def.noInterrupt) return;
-      this.stunT = Math.max(this.stunT, t);
+      // resistência: depois de um atordoamento, o chefe fica imune por alguns segundos
+      if (this.stunCd > 0) { if (t > 0.3) FX.text(this.cx, this.y, 'RESISTIU', '#c8c8c8'); return; }
+      this.stunT = Math.max(this.stunT, t * (this.phase >= 3 ? 0.6 : 0.8));
+      this.stunCd = DIFF.stunCd + this.stunT;
       FX.text(this.cx, this.y, 'ATORDOADO', '#9ff3ff', true);
     }
     onHit() { }
@@ -493,6 +550,8 @@
       if (this.dead) return;
       this.dead = true; this.deathT = 0; this.hp = 0; this.cur = null;
       A('roar', 1); FX.flash('#ffffff', 0.4); FX.shake(10, 1.5);
+      if (this.D.deathFx) this.D.deathFx(this, W);
+      else { FX.slowmo(1.2, 0.3); if (DL.Cinema) DL.Cinema.focus(W, this.cx, this.cy, 1.4, 1.6); }
       W.onBossKilled(this);
     }
 
@@ -531,6 +590,13 @@
         this.physicsStep(W, dt);
         return true;
       }
+      if (this.stunCd > 0) this.stunCd -= dt;
+      // fúria final: abaixo de 15% o chefe acelera (uma vez)
+      if (!this.enraged && this.hp < this.maxHp * 0.15 && this.id !== 'maldrak') {
+        this.enraged = true; this.speedMul *= 0.9; this.dmg *= 1.08;
+        FX.text(this.cx, this.y - 10, 'FÚRIA!', '#ff3a2a', true); A('roar', 1); FX.shake(5, 0.4);
+      }
+      if (this.enraged && Math.random() < dt * 12) FX.burst(this.x + Math.random() * this.w, this.y + Math.random() * this.h, { n: 1, colors: ['#ff3a2a', '#ff8a1a'], spd: 20, life: 0.6, grav: -60, size: 2, glow: true });
       if (!this.cur) {
         this.cd -= dt;
         this.tele = false;
@@ -547,7 +613,12 @@
           this.lastMove = this.cur.def.name;
           this.cur = null;
           this.tele = false;
-          this.cd = (this.id === 'maldrak' ? 0.7 : 0.9) * (this.phase >= 2 ? 0.75 : 1) * this.speedMul;
+          this.cd = (this.id === 'maldrak' ? 0.65 : 0.7) * (this.phase >= 2 ? 0.75 : 1) * this.speedMul;
+          // encadeamento: nas fases avançadas o chefe emenda golpes...
+          const pc = DIFF.comboP[Math.min(2, this.phase - 1)] + (this.enraged ? 0.1 : 0);
+          if (this.chain < 2 && Math.random() < pc) { this.chain++; this.cd = 0.3; if (this.chain === 1) FX.text(this.cx, this.y - 6, 'COMBO!', '#ff8a6a'); }
+          // ...mas depois fica exausto por um instante: a janela para contra-atacar
+          else if (this.chain > 0) { this.chain = 0; this.cd = DIFF.exhaust; this.exhaustT = DIFF.exhaust; FX.text(this.cx, this.y - 6, 'EXAUSTO', '#ffd23f'); }
         }
       }
       this.physicsStep(W, dt);
@@ -588,10 +659,15 @@
       A('roar', 1);
       FX.shake(8, 1);
       FX.flash('#ff2020', 0.25);
-      const txt = this.id === 'maldrak' ? DL.STORY.maldrakPhase[this.phase - 2] : DL.STORY.bossPhase[this.id];
+      const txt = this.id === 'maldrak' ? DL.STORY.maldrakPhase[this.phase - 2] : this.D.phaseText ? this.D.phaseText[this.phase - 2] : DL.STORY.bossPhase[this.id];
+      if (this.D.onPhase) this.D.onPhase(this, W, this.phase, M);
+      if (DL.Cinema) DL.Cinema.focus(W, this.cx, this.cy, 1.3, 1.2);
       W.banner = { title: 'FASE ' + this.phase, sub: txt || '', t: 3, col: '#ff6a4a' };
       this.stunT = 0;
       this.invulnT = 1.2;
+      this.chain = 0;
+      // pausa justa: uma poção de vida cai na arena a cada nova fase
+      if (W.drop) W.drop(U.clamp(W.player.cx + U.rand(-60, 60), 40, W.level.pxW - 40), W.player.cy - 40, { kind: 'potion', ptype: 'vida' });
       if (this.id === 'maldrak') {
         if (this.phase === 2) { this.moves = MAL.p2; this.flyMode = false; }
         if (this.phase === 3) { this.moves = MAL.p3; this.sprite = 'maldrak3'; this.dmg *= 1.15; FX.tint = null; }

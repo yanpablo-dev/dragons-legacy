@@ -11,6 +11,13 @@
   let noiseBuf = null, master, musicBus, sfxBus;
   const lastPlay = {};
 
+  /** Saída de áudio como MediaStream (gravação de vídeo do jogo com som). */
+  let recDest = null;
+  A.stream = function () {
+    if (!A.ctx || !master) return null;
+    if (!recDest) { recDest = A.ctx.createMediaStreamDestination(); master.connect(recDest); }
+    return recDest.stream;
+  };
   A.unlock = function () {
     if (A.ctx) {
       if (A.ctx.state === 'suspended') A.ctx.resume();
@@ -213,6 +220,41 @@
         noise(t, 1.2, 0.4 * v, { f: 250, to: 60 });
         break;
       case 'shield': osc('sine', 440, t, 0.5, 0.16 * v, { to: 880 }); osc('triangle', 660, t, 0.5, 0.08 * v); break;
+      // ---- expansão: armas, elementos, inimigos, divindades e interface ----
+      case 'spear': noise(t, 0.12, 0.3 * v, { type: 'bandpass', f: 3200, to: 900, q: 3 }); osc('triangle', 520, t, 0.08, 0.06 * v, { to: 260 }); break;
+      case 'katana': noise(t, 0.09, 0.28 * v, { type: 'highpass', f: 3500 }); osc('sine', 2400, t, 0.12, 0.05 * v, { to: 3200 }); break;
+      case 'hammer': osc('sine', 90, t, 0.3, 0.35 * v, { to: 40 }); noise(t, 0.2, 0.3 * v, { f: 700, to: 150 }); osc('triangle', 1800, t, 0.25, 0.05 * v); break;
+      case 'thunder':
+        noise(t, 1.4, 0.55 * v, { f: 900, to: 60 });
+        osc('sine', 60, t + 0.05, 1.1, 0.35 * v, { to: 28 });
+        noise(t, 0.15, 0.35 * v, { type: 'highpass', f: 3000 });
+        break;
+      case 'water':
+        noise(t, 0.5, 0.3 * v, { type: 'bandpass', f: 900, to: 2200, q: 2 });
+        osc('sine', 500, t, 0.25, 0.08 * v, { to: 1200 });
+        osc('sine', 700, t + 0.1, 0.2, 0.06 * v, { to: 1500 });
+        break;
+      case 'roots': noise(t, 0.6, 0.3 * v, { f: 300, to: 900 }); osc('triangle', 140, t, 0.5, 0.12 * v, { to: 260 }); arp([392, 494, 587], t + 0.2, 0.08, 'sine', 0.06 * v, 0.4); break;
+      case 'soul': osc('sine', 330, t, 0.9, 0.12 * v, { to: 160, attack: 0.2 }); osc('sine', 336, t, 0.9, 0.1 * v, { to: 164, attack: 0.2 }); noise(t, 0.8, 0.08 * v, { type: 'bandpass', f: 1200, q: 4 }); break;
+      case 'forge': osc('square', 1200, t, 0.3, 0.06 * v, { to: 1100, lp: 4000 }); osc('triangle', 2400, t, 0.4, 0.05 * v); noise(t, 0.06, 0.3 * v, { f: 3000 }); break;
+      case 'grab': osc('sawtooth', 120, t, 0.3, 0.14 * v, { to: 70, lp: 500 }); noise(t, 0.2, 0.2 * v, { f: 600 }); break;
+      case 'hiss': noise(t, 0.5, 0.22 * v, { type: 'highpass', f: 4000, attack: 0.05 }); break;
+      case 'chant': osc('sine', 220, t, 0.8, 0.08 * v, { attack: 0.2 }); osc('sine', 277, t, 0.8, 0.06 * v, { attack: 0.2 }); osc('sine', 330, t, 0.8, 0.05 * v, { attack: 0.2 }); break;
+      case 'troll': osc('sawtooth', 85, t, 0.6, 0.16 * v, { to: 55, lp: 450 }); noise(t, 0.5, 0.15 * v, { f: 350 }); break;
+      case 'cyclops': osc('sawtooth', 70, t, 0.9, 0.2 * v, { to: 40, lp: 400 }); osc('square', 140, t, 0.6, 0.06 * v, { to: 90, lp: 600 }); break;
+      case 'divine':
+        arp([392, 523, 659, 784, 1047], t, 0.06, 'sine', 0.14 * v, 0.9);
+        osc('sawtooth', 130, t, 1.0, 0.1 * v, { to: 260, lp: 1500 });
+        noise(t, 0.8, 0.15 * v, { type: 'bandpass', f: 800, to: 4000, q: 1 });
+        break;
+      case 'perfect': osc('sine', 1568, t, 0.25, 0.14 * v, { to: 2093 }); osc('triangle', 784, t, 0.3, 0.08 * v); break;
+      case 'execute': osc('square', 70, t, 0.5, 0.2 * v, { to: 35, lp: 600 }); noise(t, 0.4, 0.45 * v, { f: 2000, to: 200 }); osc('sine', 1760, t + 0.1, 0.4, 0.06 * v); break;
+      case 'rank': arp([659, 784, 988], t, 0.05, 'square', 0.06 * v, 0.2); break;
+      case 'event': arp([440, 554, 659, 880], t, 0.09, 'triangle', 0.12 * v, 0.5); osc('sine', 220, t, 0.6, 0.08 * v); break;
+      case 'whisper': noise(t, 0.9, 0.12 * v, { type: 'bandpass', f: 1500, to: 600, q: 6, attack: 0.2 }); osc('sine', 660, t, 0.9, 0.04 * v, { attack: 0.3 }); break;
+      case 'fanfare': arp([523, 659, 784, 1047, 784, 1047, 1319], t, 0.1, 'square', 0.08 * v, 0.6); arp([262, 330, 392, 523], t, 0.2, 'triangle', 0.1 * v, 0.8); break;
+      case 'break': noise(t, 0.4, 0.4 * v, { f: 1200, to: 200 }); osc('square', 120, t, 0.2, 0.1 * v, { to: 60, lp: 700 }); break;
+      case 'save2': arp([523, 784], t, 0.08, 'sine', 0.1 * v, 0.4); break;
       default: osc('square', 600, t, 0.05, 0.05 * v);
     }
   };
@@ -240,6 +282,10 @@
     final: { bpm: 156, root: 43, scale: 'phrygian', prog: [0, 1, 0, 6, 5, 1, 4, 4], seed: 99, lead: 'saw', pad: 1, drums: 3, bass: 2, dens: 0.9, choir: 1 },
     victory: { bpm: 120, root: 60, scale: 'major', prog: [0, 3, 4, 0], seed: 5, lead: 'pluck', pad: 1, drums: 1, bass: 1, dens: 0.8 },
   };
+  /** Temas extras (batalha por região, chefes, divindades) registrados por outros módulos. */
+  A.THEMES = THEMES;
+  A.addTheme = function (name, th) { THEMES[name] = th; };
+  A.hasTheme = (name) => !!THEMES[name];
   const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
   /** Gera os eventos de um tema (em batidas). */

@@ -4,17 +4,32 @@
  * ========================================================================= */
 (function () {
   const U = DL.U, P = DL.Paint;
-  const MAXP = 900;
   const FX = (DL.FX = {
     parts: [], texts: [], lights: [], shakeT: 0, shakeMag: 0, flashT: 0, flashMax: 0, flashCol: '#fff',
     hitstop: 0, shakeEnabled: true, numbers: true, tint: null,
+    // qualidade gráfica: limite de partículas e fração emitida (baixa/média/alta)
+    maxParts: 900, density: 1, lightsOn: true,
+    // câmera cinematográfica: câmera lenta e zoom (controlados por game/cinema.js)
+    slowT: 0, slowK: 1, zoom: 1, cinematic: true,
   });
+  FX.setQuality = function (q) {
+    FX.quality = q;
+    FX.maxParts = [320, 650, 900][q] || 900;
+    FX.density = [0.45, 0.75, 1][q] || 1;
+    FX.lightsOn = q > 0;
+  };
 
   FX.reset = function () {
     FX.parts.length = 0;
     FX.texts.length = 0;
     FX.shakeT = FX.flashT = FX.hitstop = 0;
+    FX.slowT = 0; FX.slowK = 1;
     FX.tint = null;
+  };
+  /** Câmera lenta por t segundos (k = fração da velocidade normal). */
+  FX.slowmo = function (t, k = 0.3) {
+    if (!FX.cinematic) return;
+    FX.slowT = Math.max(FX.slowT, t); FX.slowK = Math.min(k, FX.slowT > 0 ? FX.slowK : 1);
   };
 
   /**
@@ -22,9 +37,11 @@
    * o: {n, color|colors, spd, spdMin, life, size, grav, drag, up, angle, spread, glow, shape}
    */
   FX.burst = function (x, y, o = {}) {
-    const n = o.n || 10;
+    let n = o.n || 10;
+    if (FX.density < 1 && n > 1) n = Math.max(1, Math.round(n * FX.density));
+    else if (FX.density < 1 && Math.random() > FX.density + 0.25) return;
     for (let i = 0; i < n; i++) {
-      if (FX.parts.length >= MAXP) FX.parts.shift();
+      if (FX.parts.length >= FX.maxParts) FX.parts.shift();
       const a = o.angle !== undefined ? o.angle + (Math.random() - 0.5) * (o.spread || 1) : Math.random() * Math.PI * 2;
       const sp = U.rand(o.spdMin || (o.spd || 60) * 0.3, o.spd || 60);
       const life = U.rand((o.life || 0.6) * 0.6, o.life || 0.6);
@@ -83,6 +100,11 @@
     }
     if (FX.shakeT > 0) FX.shakeT -= dt;
     if (FX.flashT > 0) FX.flashT -= dt;
+  };
+  /** Avança a câmera lenta com o tempo real (chamado pelo mundo). */
+  FX.tickSlow = function (realDt) {
+    if (FX.slowT > 0) { FX.slowT -= realDt; if (FX.slowT <= 0) { FX.slowT = 0; FX.slowK = 1; } }
+    return FX.slowT > 0 ? FX.slowK : 1;
   };
 
   FX.shakeOffset = function () {
@@ -144,9 +166,9 @@
       lg.fillRect(x - L.r, y - L.r, L.r * 2, L.r * 2);
     }
     g.drawImage(lightBuf.c, 0, 0);
-    // brilho colorido aditivo
+    // brilho colorido aditivo (desligado na qualidade baixa)
     g.globalCompositeOperation = 'lighter';
-    for (const L of FX.lights) {
+    if (FX.lightsOn) for (const L of FX.lights) {
       if (!L.a) continue;
       P.glow(g, L.x - cam.x, L.y - cam.y, L.r * 0.6, L.col, L.a * 0.25);
     }

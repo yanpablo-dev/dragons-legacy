@@ -404,14 +404,15 @@
   function listOverlay(title, itemsFn, o = {}) {
     return {
       enter() {
-        this.menu = new UI.ListMenu(itemsFn.call(this), { x: 640, y: o.y || 250, w: 400, h: 48, gap: 12, onBack: o.noBack ? null : () => G().popOverlay() });
+        this.menu = new UI.ListMenu(itemsFn.call(this).filter(Boolean), { x: 640, y: o.y || 250, w: o.w || 400, h: o.h || 48, gap: o.gap || 12, size: o.size, onBack: o.noBack ? null : () => G().popOverlay() });
       },
       update() { this.menu.update(); },
       draw() {
         dim(o.dim || 0.6);
         const n = this.menu.items.length;
         const top = (o.y || 250) - 80;
-        UI.panel(390, top, 500, n * 60 + 130, { title });
+        const pw = (o.w || 400) + 100;
+        UI.panel(640 - pw / 2, top, pw, n * ((o.h || 48) + (o.gap || 12)) + 130, { title });
         if (o.sub) UI.text(typeof o.sub === 'function' ? o.sub() : o.sub, 640, top + 42, { size: 16, align: 'center', fam: UI.FONT_B, col: '#c8b8a0' });
         this.menu.draw();
       },
@@ -445,10 +446,13 @@
       { label: 'Continuar a jornada', desc: 'Vida e mana restauradas. Jogo salvo.', action: () => G().popOverlay() },
       { label: 'Trocar de herói', disabled: DL.Prog.unlockedHeroes().length < 2, desc: DL.Prog.unlockedHeroes().length < 2 ? 'Novos heróis se juntam ao derrotar chefes.' : 'Escolha outro herói do grupo.', action: () => G().pushOverlay('heromenu', { tab: 3 }) },
       { label: 'Loja do santuário', desc: 'Compre poções e elixires.', action: () => G().pushOverlay('shop') },
+      { label: 'Mercador de equipamentos', desc: 'Armas, armaduras e acessórios (o estoque muda).', action: () => G().pushOverlay('merchant') },
+      { label: 'Forja', desc: 'Melhore, desmonte e fabrique equipamentos.', action: () => G().pushOverlay('forge') },
+      DL.DivineUI.shrineEntry(),
       { label: 'Inventário e atributos', action: () => G().pushOverlay('heromenu') },
       { label: 'Viajar pelo mapa', desc: 'Voltar ao mapa de Eldoria.', action: () => { G().closeOverlays(); G().toWorldMap(); } },
     ];
-  }, { sub: 'Vida e mana restauradas · Jogo salvo', y: 240 });
+  }, { sub: 'Vida e mana restauradas · Jogo salvo', y: 190, h: 40, gap: 8, w: 460, size: 19 });
 
   Overlays.gameover = {
     enter() {
@@ -509,7 +513,8 @@
         c.fillStyle = '#0c080e'; c.fillRect(px, py, 116, 116);
         c.strokeStyle = UI.GOLD; c.lineWidth = 2; c.strokeRect(px, py, 116, 116);
         c.save(); c.beginPath(); c.rect(px, py, 116, 116); c.clip();
-        if (L.npc) { const set = S.mob(L.npc); sprite(c, S.mobFrame(L.npc, 'idle', UI.t, 2), set.ax, set.ay, px + 58, py + 180, 4, false); }
+        if (L.npc && L.npc.startsWith('deus_') && DL.GodArt) { c.fillStyle = U.rgba(L.col || '#ffffff', 0.12); c.fillRect(px, py, 116, 116); DL.GodArt.drawUI(c, L.npc.slice(5), px + 58, py + 250, 3.6, 'idle'); }
+        else if (L.npc) { const set = S.mob(L.npc); sprite(c, S.mobFrame(L.npc, 'idle', UI.t, 2), set.ax, set.ay, px + 58, py + 180, 4, false); }
         else UI.icon(S.portrait(L.portrait), px + 3, py + 3, 3.66);
         c.restore();
         tx = px + 140;
@@ -601,22 +606,22 @@
       const rows = this.rows(), n = rows.length;
       if (I.pressed('up')) { this.sel = (this.sel + n - 1) % n; A('menu'); }
       if (I.pressed('down')) { this.sel = (this.sel + 1) % n; A('menu'); }
-      if (I.mouse.moved) rows.forEach((r, i) => { if (UI.hit(320, 170 + i * 52, 640, 44)) this.sel = i; });
+      if (I.mouse.moved) rows.forEach((r, i) => { if (UI.hit(320, 140 + i * 44, 640, 38)) this.sel = i; });
       const r = rows[this.sel];
       const d = I.pressed('left') ? -1 : I.pressed('right') ? 1 : 0;
       if (d && !r.back) { r.adj(d); DL.Save.saveSettings(); A('menu'); }
-      if (I.pressed('confirm') || (I.mouse.clicked && UI.hit(320, 170 + this.sel * 52, 640, 44))) { I.consumeAll(); A('select'); r.adj(1); DL.Save.saveSettings(); }
+      if (I.pressed('confirm') || (I.mouse.clicked && UI.hit(320, 140 + this.sel * 44, 640, 38))) { I.consumeAll(); A('select'); r.adj(1); DL.Save.saveSettings(); }
       else if (I.pressed('back')) { I.consumeAll(); A('back'); G().popOverlay(this); }
     },
     draw() {
       dim(0.65);
       if (this.showControls) return drawControls();
-      UI.panel(290, 110, 700, 560, { title: 'Configurações' });
+      UI.panel(290, 70, 700, 620, { title: 'Configurações' });
       this.rows().forEach((r, i) => {
-        const y = 170 + i * 52, sel = i === this.sel;
-        UI.button(320, y, 640, 44, '', sel, false);
-        UI.text(r.label, 350, y + 23, { size: 20, col: sel ? '#fff4d0' : '#d8c8a8' });
-        UI.text((r.val && sel && !r.back && r.val !== '›' ? '◄ ' + r.val + ' ►' : r.val), 930, y + 23, { size: 18, align: 'right', fam: UI.FONT_B, col: UI.GOLD });
+        const y = 140 + i * 44, sel = i === this.sel;
+        UI.button(320, y, 640, 38, '', sel, false);
+        UI.text(r.label, 350, y + 20, { size: 18, col: sel ? '#fff4d0' : '#d8c8a8' });
+        UI.text((r.val && sel && !r.back && r.val !== '›' ? '◄ ' + r.val + ' ►' : r.val), 930, y + 20, { size: 17, align: 'right', fam: UI.FONT_B, col: UI.GOLD });
       });
     },
   };
@@ -635,6 +640,10 @@
       ['Magia elemental', 'O', 'RB'],
       ['Combinação elemental', 'P', 'L3'],
       ['Trocar elemento', 'Q / E ou 1–6', 'Analógico direito / R3'],
+      ['Poderes divinos 1 a 5', '1 2 3 4 5', 'LB+RB (↑ ↓ ar bloq)'],
+      ['Ascensão (segurar)', 'R', 'LB + RB'],
+      ['Execução', 'K perto de inimigo atordoado', 'Y'],
+      ['Ataque mergulhado (no ar)', '↓ + J ou K', '▼ + X ou Y'],
       ['Interagir', 'F', 'D-pad ▲'],
       ['Poção de vida / mana', 'H / G', 'D-pad ▼'],
       ['Herói / inventário', 'B ou Tab', 'Back'],
@@ -645,8 +654,8 @@
     UI.text('Teclado e mouse', 560, 118, { size: 17, col: UI.GOLD });
     UI.text('Controle', 900, 118, { size: 17, col: UI.GOLD });
     rows.forEach(([a, k, p], i) => {
-      const y = 148 + i * 29;
-      if (i % 2 === 0) { UI.ctx.fillStyle = 'rgba(255,255,255,0.04)'; UI.ctx.fillRect(120, y - 13, 1040, 27); }
+      const y = 146 + i * 24.5;
+      if (i % 2 === 0) { UI.ctx.fillStyle = 'rgba(255,255,255,0.04)'; UI.ctx.fillRect(120, y - 11, 1040, 23); }
       UI.text(a, 140, y, { size: 16, fam: UI.FONT_B, col: '#f4ead0' });
       UI.text(k, 560, y, { size: 16, fam: UI.FONT_B, col: '#d8c8a8' });
       UI.text(p, 900, y, { size: 16, fam: UI.FONT_B, col: '#d8c8a8' });
@@ -655,7 +664,8 @@
   }
 
   // ---- Menu do herói (abas) ---------------------------------------------------------------------
-  const TABS = ['Inventário', 'Atributos', 'Habilidades', 'Heróis', 'Missões'];
+  const TABS = ['Inventário', 'Atributos', 'Habilidades', 'Heróis', 'Missões', 'Divindade'];
+  const TW = 185;
   Overlays.heromenu = {
     enter(o = {}) {
       this.tab = o.tab || 0;
@@ -666,27 +676,27 @@
     update() {
       if (I.pressed('tabPrev')) { this.tab = (this.tab + TABS.length - 1) % TABS.length; A('menu'); }
       if (I.pressed('tabNext')) { this.tab = (this.tab + 1) % TABS.length; A('menu'); }
-      if (I.mouse.clicked) TABS.forEach((t, i) => { if (UI.hit(90 + i * 222, 64, 210, 40)) { this.tab = i; A('menu'); I.mouse.clicked = false; } });
+      if (I.mouse.clicked) TABS.forEach((t, i) => { if (UI.hit(90 + i * TW, 64, TW - 10, 40)) { this.tab = i; A('menu'); I.mouse.clicked = false; } });
       if (I.pressed('back') || I.pressed('inventory') || I.pressed('pause')) { I.consumeAll(); A('back'); G().popOverlay(this); if (G().world) G().world.player.refresh(); return; }
-      [this.updInv, this.updAttr, this.updSkill, this.updHeroes, () => {}][this.tab].call(this);
+      [this.updInv, this.updAttr, this.updSkill, this.updHeroes, () => {}, DL.DivineUI.update][this.tab].call(this);
     },
     draw() {
       dim(0.72);
       UI.panel(60, 50, 1160, 640);
       TABS.forEach((t, i) => {
-        const x = 90 + i * 222, sel = i === this.tab;
-        UI.ctx.fillStyle = sel ? '#5a2230' : '#24181e'; UI.ctx.fillRect(x, 64, 210, 40);
-        UI.ctx.strokeStyle = sel ? UI.GOLD : UI.GOLD2; UI.ctx.lineWidth = 2; UI.ctx.strokeRect(x, 64, 210, 40);
-        UI.text(t, x + 105, 85, { size: 19, align: 'center', col: sel ? '#fff4d0' : '#a89880' });
+        const x = 90 + i * TW, sel = i === this.tab;
+        UI.ctx.fillStyle = sel ? '#5a2230' : '#24181e'; UI.ctx.fillRect(x, 64, TW - 10, 40);
+        UI.ctx.strokeStyle = sel ? UI.GOLD : UI.GOLD2; UI.ctx.lineWidth = 2; UI.ctx.strokeRect(x, 64, TW - 10, 40);
+        UI.text(t, x + (TW - 10) / 2, 85, { size: 18, align: 'center', col: sel ? '#fff4d0' : '#a89880', maxW: TW - 20 });
       });
       UI.text('Q', 74, 85, { size: 14, align: 'center', fam: UI.FONT_B, col: UI.GOLD });
       UI.text('E', 1206, 85, { size: 14, align: 'center', fam: UI.FONT_B, col: UI.GOLD });
-      [this.drawInv, this.drawAttr, this.drawSkill, this.drawHeroes, this.drawQuests][this.tab].call(this);
+      [this.drawInv, this.drawAttr, this.drawSkill, this.drawHeroes, this.drawQuests, DL.DivineUI.draw][this.tab].call(this);
     },
 
     // -- inventário --
     invRect(i) { return { x: 96 + (i % 8) * 66, y: 250 + Math.floor(i / 8) * 66, s: 60 }; },
-    eqRect(i) { return { x: 96 + i * 132, y: 140, s: 72 }; },
+    eqRect(i) { return { x: 96 + i * 66, y: 150, s: 60 }; },
     curItem() {
       const p = DL.profile;
       if (this.area === 'eq') return DL.Prog.hero().equip[DL.SLOTS[this.eq].id];
@@ -698,16 +708,16 @@
         if (I.pressed('left') && this.inv % 8 > 0) { this.inv--; A('menu'); }
         if (I.pressed('right') && this.inv % 8 < 7) { this.inv++; A('menu'); }
         if (I.pressed('down') && this.inv < 40) { this.inv += 8; A('menu'); }
-        if (I.pressed('up')) { if (this.inv >= 8) this.inv -= 8; else { this.area = 'eq'; this.eq = Math.min(3, Math.floor((this.inv % 8) / 2)); } A('menu'); }
+        if (I.pressed('up')) { if (this.inv >= 8) this.inv -= 8; else { this.area = 'eq'; this.eq = this.inv % 8; } A('menu'); }
       } else {
         if (I.pressed('left') && this.eq > 0) { this.eq--; A('menu'); }
-        if (I.pressed('right') && this.eq < 3) { this.eq++; A('menu'); }
-        if (I.pressed('down')) { this.area = 'inv'; this.inv = this.eq * 2; A('menu'); }
+        if (I.pressed('right') && this.eq < DL.SLOTS.length - 1) { this.eq++; A('menu'); }
+        if (I.pressed('down')) { this.area = 'inv'; this.inv = this.eq; A('menu'); }
       }
       let act = I.pressed('confirm');
       if (I.mouse.clicked) {
         for (let i = 0; i < 48; i++) { const r = this.invRect(i); if (UI.hit(r.x, r.y, r.s, r.s)) { if (this.area === 'inv' && this.inv === i) act = true; this.area = 'inv'; this.inv = i; A('menu'); } }
-        for (let i = 0; i < 4; i++) { const r = this.eqRect(i); if (UI.hit(r.x, r.y, r.s, r.s)) { if (this.area === 'eq' && this.eq === i) act = true; this.area = 'eq'; this.eq = i; A('menu'); } }
+        for (let i = 0; i < DL.SLOTS.length; i++) { const r = this.eqRect(i); if (UI.hit(r.x, r.y, r.s, r.s)) { if (this.area === 'eq' && this.eq === i) act = true; this.area = 'eq'; this.eq = i; A('menu'); } }
       }
       if (act) {
         I.consumeAll();
@@ -717,6 +727,7 @@
           const it = p.inv[this.inv];
           if (!it) A('error');
           else if (!DL.Prog.canEquip(this.id, it)) { A('error'); UI.toast('Esta arma é de outro herói (' + DL.HEROES[it.cls].name + ')', '#ff6a6a'); }
+          else if (it.divine && DL.Divine && it.divine !== DL.Divine.godId() && (!DL.Divine.state() || it.divine !== DL.Divine.state().secondary)) { A('error'); UI.toast('Só quem herdou o poder de ' + DL.GODS[it.divine].name + ' pode empunhar isto.', '#ff6a6a'); }
           else { DL.Prog.equip(this.id, it); A('pickup'); }
         }
         if (G().world) G().world.player.refresh();
@@ -729,9 +740,10 @@
     },
     drawItemTip(it, x, y, w, cmp) {
       const R = DL.RARITY[it.rarity];
-      UI.text(it.name, x, y, { size: 20, col: R.color, maxW: w });
-      UI.text(R.name + ' · ' + DL.SLOTS.find((s) => s.id === it.type).name + ' · Nv ' + it.lvl + (it.cls ? ' · ' + DL.HEROES[it.cls].name : ''), x, y + 26, { size: 14, fam: UI.FONT_B, col: '#c8b8a0', maxW: w });
+      UI.text(DL.itemLabel(it), x, y, { size: 20, col: R.color, maxW: w, glow: it.rarity >= 5 ? R.color : undefined });
+      UI.text(R.name + ' · ' + DL.SLOTS.find((s) => s.id === it.type).name + ' · Nv ' + it.lvl + (it.cls ? ' · ' + DL.HEROES[it.cls].name : it.type === 'arma' ? ' · Qualquer herói' : ''), x, y + 26, { size: 14, fam: UI.FONT_B, col: '#c8b8a0', maxW: w });
       let yy = y + 56;
+      if (it.fxDesc) { UI.para((it.divine ? 'Dádiva de ' + DL.GODS[it.divine].name + ': ' : '') + it.fxDesc, x, yy - 8, w, { size: 14, col: '#5af0ff' }); yy += 46; }
       for (const k in it.stats) {
         const d = cmp ? it.stats[k] - ((cmp.stats && cmp.stats[k]) || 0) : 0;
         UI.text(DL.STAT_NAMES[k] || k, x, yy, { size: 16, fam: UI.FONT_B, col: '#f4ead0' });
@@ -749,10 +761,10 @@
       DL.SLOTS.forEach((sl, i) => {
         const r = this.eqRect(i), it = h.equip[sl.id];
         UI.slot(r.x, r.y, r.s, this.area === 'eq' && this.eq === i, it ? DL.RARITY[it.rarity].color : null);
-        if (it) UI.icon(S.icons[it.icon], r.x + 12, r.y + 12, 3);
-        else UI.text(sl.name, r.x + r.s / 2, r.y + r.s / 2, { size: 12, align: 'center', fam: UI.FONT_B, col: '#5a4a50' });
+        if (it) { UI.icon(S.icons[it.icon], r.x + 6, r.y + 6, 3); if (it.up) UI.text('+' + it.up, r.x + r.s - 4, r.y + r.s - 10, { size: 12, align: 'right', fam: UI.FONT_B, col: '#ffd23f' }); }
+        else UI.text(sl.name, r.x + r.s / 2, r.y + r.s / 2, { size: 11, align: 'center', fam: UI.FONT_B, col: '#5a4a50', maxW: r.s - 4 });
       });
-      UI.text('Mochila ' + p.inv.length + '/' + DL.Prog.INV_MAX, 96, 236, { size: 15, fam: UI.FONT_B, col: '#c8b8a0' });
+      UI.text('Mochila ' + p.inv.length + '/' + DL.Prog.INV_MAX + '   ·   Fragmentos ' + p.mats.frag + '   ·   Essências ' + p.mats.ess, 96, 236, { size: 15, fam: UI.FONT_B, col: '#c8b8a0' });
       for (let i = 0; i < 48; i++) {
         const r = this.invRect(i), it = p.inv[i];
         UI.slot(r.x, r.y, r.s, this.area === 'inv' && this.inv === i, it ? DL.RARITY[it.rarity].color : null);
@@ -778,7 +790,7 @@
       } else {
         const st = DL.Prog.stats(id);
         UI.text('Atributos de combate', x, 146, { size: 20, col: UI.GOLD });
-        const rows = [['Vida máxima', st.maxHp], ['Mana máxima', st.maxMp], ['Ataque', Math.round(st.str)], ['Poder mágico', Math.round(st.mag)], ['Defesa', Math.round(st.def)], ['Crítico', Math.round(st.crit * 100) + '%'], ['Dano crítico', Math.round(st.critDmg * 100) + '%'], ['Velocidade', Math.round(st.spd * 100) + '%']];
+        const rows = [['Vida máxima', st.maxHp], ['Mana máxima', st.maxMp], ['Ataque', Math.round(st.str)], ['Poder mágico', Math.round(st.mag)], ['Defesa', Math.round(st.def)], ['Crítico', Math.round(st.crit * 100) + '%'], ['Dano crítico', Math.round(st.critDmg * 100) + '%'], ['Velocidade', Math.round(st.spd * 100) + '%'], ['Regeneração', st.hpRegen.toFixed(1) + '/s'], ['Resistência elemental', Math.round(st.res * 100) + '%']];
         rows.forEach(([n, v], i) => { UI.text(n, x, 186 + i * 28, { size: 16, fam: UI.FONT_B }); UI.text(String(v), x + w, 186 + i * 28, { size: 16, align: 'right', fam: UI.FONT_B, col: '#fff4d0' }); });
       }
       UI.text(`[${I.label('confirm')}] ${this.area === 'eq' ? 'Desequipar' : 'Equipar'}   [X / clique direito] Vender   Ouro: ${U.fmt(p.gold)}`, 640, 672, { size: 15, align: 'center', fam: UI.FONT_B, col: '#d8c8a8' });

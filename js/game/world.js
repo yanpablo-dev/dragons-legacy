@@ -13,16 +13,22 @@
       this.R = DL.region(regionId);
       this.mode = mode;
       this.rec = DL.profile.regions[regionId];
-      this.level = new DL.Level(this.R, mode);
+      this.site = opts.site || null;
+      this.level = new DL.Level(this.R, mode, this.site);
       this.enemies = []; this.projs = []; this.effects = []; this.pickups = []; this.allies = [];
       this.boss = null; this.time = 0; this.cam = { x: 0, y: 0 }; this.hint = null; this.banner = null; this.ultBanner = null;
-      this.stats = { dealt: 0, taken: 0, parries: 0, kills: 0, ults: 0, combos: 0 };
+      this.stats = { dealt: 0, taken: 0, parries: 0, kills: 0, ults: 0, combos: 0, perfect: 0, executions: 0, divine: 0 };
+      this.startedAt = 0; this.revealT = 0; this.enemySlow = 1; this.diffMult = DL.profile.ngp ? 1 + 0.25 * DL.profile.ngp : 1;
+      if (DL.Cinema) DL.Cinema.reset();
       this.cutscene = false; this.safeZone = null; this.victory = false; this.ambT = 0;
       FX.reset();
       let sp = this.level.spawn;
       if (opts.shrine !== undefined && this.level.shrines[opts.shrine]) { const s = this.level.shrines[opts.shrine]; sp = { x: s.x - 6, y: s.y }; }
+      if (opts.at !== undefined && mode === 'field') { const tx = Math.floor(opts.at / T); sp = { x: opts.at - 18, y: this.level.groundRow(tx) * T }; }
       this.player = this.host = new DL.Player(this, DL.profile.active, sp.x, sp.y);
       if (opts.hp) { this.player.hp = Math.max(1, Math.round(this.player.st.maxHp * opts.hp)); this.player.mp = this.player.st.maxMp * (opts.mp || 1); this.player.ult = opts.ult || 0; }
+      if (opts.divE) this.player.divE = opts.divE;
+      if (DL.Explore) DL.Explore.setup(this);
       this.lastShrine = opts.shrine || 0;
       this.guests = []; // heróis de outros PCs (co-op em rede local)
       if (DL.Net && DL.Net.attach) DL.Net.attach(this);
@@ -30,10 +36,14 @@
       for (const s of this.level.spawns) this.spawnEnemy(s.type, s.x, s.y, s.lvl, s.elite);
       this.snapCam();
       if (mode === 'boss') this.startBossIntro();
+      else if (mode === 'secret' && this.site.kind === 'covil') this.startBossIntro(this.site.boss);
+      else if (mode === 'secret') DL.Audio.music(this.site.kind === 'templo' && DL.Divine && DL.Divine.has() ? 'temple_' + DL.Divine.godId() : this.site.kind === 'portal' ? 'boss' : this.R.music);
       else {
         DL.Audio.music(this.R.music);
         this.rec.visited = true;
       }
+      if (DL.Env) DL.Env.setup(this);
+      if (DL.Events) DL.Events.setup(this);
     }
 
     ensurePet() {
@@ -99,21 +109,24 @@
     }
 
     // ---- Chefe -----------------------------------------------------------------------------
-    startBossIntro() {
+    startBossIntro(secretId) {
       const R = this.R, L = this.level;
-      const lvl = R.lvl[1] + 1;
-      this.boss = new DL.Boss(this, R.boss, L.bossSpawn.x, L.bossSpawn.y, lvl);
-      if (this.boss.id === 'mago_supremo') this.boss.y -= 20;
+      const lvl = R.lvl[1] + 1 + (secretId ? 4 : 0);
+      const bossId = secretId || R.boss;
+      this.boss = new DL.Boss(this, bossId, L.bossSpawn.x, L.bossSpawn.y, lvl);
+      if (this.boss.hover) this.boss.y -= 20;
       DL.Audio.music(null);
       this.cutscene = true;
       this.introT = 0;
-      const lines = DL.STORY.bossIntro[R.boss] || [];
+      this.bossHpStart = this.player.hp;
+      if (DL.Cinema) DL.Cinema.focus(this, this.boss.cx, this.boss.cy, 1.35, 2.6, true);
+      const lines = secretId ? DL.BOSSES[secretId].intro : DL.STORY.bossIntro[R.boss] || [];
       setTimeout(() => A('roar', 1), 400);
       DL.Game.dialog(lines.map((t) => ({ name: this.boss.name, text: t, portrait: null, col: '#ff6a4a' })), () => {
         this.cutscene = false;
         this.boss.intro = false;
         this.banner = { title: this.boss.name, sub: this.boss.title, t: 2.6, col: '#ff6a4a' };
-        DL.Audio.music(R.bossMusic);
+        DL.Audio.music(secretId ? 'legend' : R.bossMusic);
         FX.shake(6, 0.6);
       }, true);
     }
@@ -126,7 +139,11 @@
       if (this.mode === 'field') this.rec.kills++;
       this.giveXP(e.xp);
       // ouro
-      const g = Math.round(U.randi(e.D.gold[0], e.D.gold[1]) * (1 + e.lvl * 0.15) * (e.elite ? 3 : 1));
+      const gm = (this.player.st.goldMult || 1) * (1 + 0.3 * (p.ngp || 0));
+      const g = Math.round(U.randi(e.D.gold[0], e.D.gold[1]) * (1 + e.lvl * 0.15) * (e.elite ? 3 : 1) * gm);
+      // fragmentos de forja
+      if (Math.random() < 0.18 + e.D.tier * 0.04 + (e.elite ? 0.6 : 0)) this.drop(e.cx, e.cy, { kind: 'mat', mat: 'frag', value: 1 + (e.elite ? 2 : 0) + Math.floor(e.D.tier / 2) });
+      if (DL.Events) DL.Events.onKill(this, e);
       this.dropGold(e.cx, e.cy, g);
       // poções e itens
       if (Math.random() < 0.06 + (e.elite ? 0.3 : 0)) this.drop(e.cx, e.cy, { kind: 'potion', ptype: Math.random() < 0.6 ? 'vida' : 'mana' });
@@ -159,6 +176,7 @@
     }
 
     onBossKilled(b) {
+      if (this.mode === 'secret') return DL.Explore.onSecretBoss(this, b);
       const p = DL.profile, R = this.R;
       this.victory = true;
       DL.Audio.music(null);
@@ -175,6 +193,16 @@
         p.stats.bosses++;
         DL.Audio.music('victory');
         const msgs = [];
+        // estilo, deus e pontos divinos
+        const sr = DL.Style ? DL.Style.reward(this) : null;
+        if (sr && sr.gold) { p.gold += sr.gold; DL.UI.toast('Ranking de estilo ' + sr.rank.n + ' — bônus de ' + sr.gold + ' ouro', sr.rank.col); }
+        p.mats.frag += 4 + R.id * 2;
+        if (b.D.ess || R.id >= 4) p.mats.ess += 1;
+        if (DL.Divine && DL.Divine.has()) {
+          DL.Divine.notify('boss');
+          if (this.stats.taken <= this.player.st.maxHp * 0.1) DL.Divine.notify('bossNoHit');
+          if (first) DL.Divine.addPoints(1, 'chefe derrotado');
+        }
         if (R.boss === 'maldrak') {
           this.rec.done = true;
           p.finished = true;
@@ -194,13 +222,15 @@
           if (next) msgs.push({ name: 'Mapa de Eldoria', text: 'Uma nova região foi revelada: ' + DL.region(R.id + 1).name + '. Use o portal para voltar ao mapa.', col: '#9ff3ff' });
         }
         this.level.portal = { x: this.level.pxW / 2, y: 14 * T, kind: 'exit', active: true };
-        DL.Save.write();
-        if (msgs.length) DL.Game.dialog(msgs);
+        DL.Save.autosave('Chefe derrotado');
+        const after = () => { if (DL.Divine && DL.Divine.needsChoice()) DL.Game.pushOverlay('pantheon', { world: this }); };
+        if (msgs.length) DL.Game.dialog(msgs, after); else after();
       }, 2600);
     }
 
     onPlayerDeath(pl) {
       DL.profile.stats.deaths++;
+      if (DL.Divine && DL.Divine.has() && Math.random() < 0.6) DL.Divine.say(DL.Divine.god().lines.hurt, true);
       // co-op: só é fim de jogo quando todos caem; os caídos renascem junto a um aliado
       if (this.allPlayers().length > 0) {
         pl.reviveT = 8;
@@ -233,8 +263,17 @@
       if (R.id === 1) q.push({ text: 'Fale com o Ancião Thalor', done: !!f.talkedElder });
       q.push({ text: 'Derrote ' + DL.BOSSES[R.boss].name, done: r.done, main: true });
       q.push({ text: 'Derrote 20 inimigos', done: r.kills >= 20, prog: Math.min(20, r.kills) + '/20' });
-      q.push({ text: 'Abra os baús da região', done: r.chests.length >= 4, prog: r.chests.length + '/4' });
+      const nCh = r.chests.filter((i) => i < 4).length;
+      q.push({ text: 'Abra os baús da região', done: nCh >= 4, prog: nCh + '/4' });
+      if (this.mode === 'secret') q.unshift({ text: 'Explore: ' + DL.Explore.KINDS[this.site.kind].name, done: DL.Explore.isDone(this, this.site), main: true });
+      const sites = (DL.Explore && this.mode === 'field' && this.sites) || [];
+      if (sites.length) q.push({ text: 'Segredos da região', done: sites.every((s) => DL.Explore.isDone(this, s)), prog: sites.filter((s) => DL.Explore.isDone(this, s)).length + '/' + sites.length });
       q.push({ text: 'Encontre o tesouro escondido', done: r.secret });
+      if (DL.Quests) DL.Quests.list(this, q);
+      if (DL.Divine && DL.Divine.has()) {
+        const m = DL.Divine.state().mission;
+        if (m && !m.done) q.push({ text: DL.Divine.god().name + ': ' + m.text, prog: m.prog + '/' + m.n, divine: true });
+      }
       return q;
     }
     checkQuests() {
@@ -246,7 +285,7 @@
         DL.UI.toast('Missão concluída: Caçador da região! +' + gold + ' ouro', '#7affb0');
         this.giveXP(30 * R.lvl[1]);
       }
-      if (r.chests.length >= 4 && !f['qc' + R.id]) {
+      if (r.chests.filter((i) => i < 4).length >= 4 && !f['qc' + R.id]) {
         f['qc' + R.id] = true;
         const it = DL.makeItem({ lvl: R.lvl[1], rarity: Math.max(2, DL.rollRarity(1)), cls: DL.profile.active });
         if (DL.Prog.addItem(it)) DL.UI.toast('Missão concluída: Saqueador! Recompensa: ' + it.name, DL.RARITY[it.rarity].color);
@@ -258,7 +297,10 @@
       const p = this.player, L = this.level;
       const near = (o, r = 26) => Math.abs(p.cx - o.x) < r && Math.abs(p.feet - o.y) < 40;
       for (const n of L.npcs) if (near(n, 24)) return this.talk(n);
-      for (const c of L.chests) if (!c.opened && near(c, 20)) return this.openChest(c);
+      for (const c of L.chests) if (!c.opened && !c.hidden && near(c, 20)) return this.openChest(c);
+      if (DL.Explore && DL.Explore.interact(this)) return;
+      if (DL.Explore && DL.Explore.useAltar(this)) return;
+      if (DL.Events && DL.Events.interact(this)) return;
       for (const s of L.signs) if (near(s, 18)) return DL.Game.dialog([{ name: 'Placa', text: s.text }]);
       for (const s of L.shrines) if (near(s)) return this.useShrine(s);
       if (L.portal && L.portal.active && near(L.portal, 24)) {
@@ -267,10 +309,12 @@
           if (this.rec.done && this.R.id !== 8) return DL.Game.confirm('Enfrentar ' + DL.BOSSES[this.R.boss].name + ' novamente?', () => DL.Game.enterBoss());
           return DL.Game.enterBoss();
         }
+        if (L.portal.kind === 'return') return DL.Explore.leave(this);
         return DL.Game.toWorldMap();
       }
     }
     talk(n) {
+      if (n.onTalk) { n.face = U.sign(this.player.cx - n.x) || n.face; return n.onTalk(this, n); }
       const N = DL.STORY.npcs[n.key];
       n.face = U.sign(this.player.cx - n.x);
       const fmt = (s) => s.replace(/\{(\w+)\}/g, (m, a) => '[' + I.label(a) + ']');
@@ -287,6 +331,8 @@
       this.rec.chests.push(c.id);
       DL.profile.stats.chests++;
       A('chest');
+      if (DL.Divine) DL.Divine.notify('chest');
+      this.drop(c.x, c.y - 10, { kind: 'mat', mat: 'frag', value: 2 + c.tier * 3 });
       FX.burst(c.x, c.y - 8, { n: 30, colors: c.tier === 2 ? ['#ffd23f', '#ffffff', '#ff9aff'] : ['#ffd23f', '#ffffff'], spd: 120, life: 0.8, grav: 100, size: 2, glow: true });
       const lvl = this.R.lvl[1];
       this.dropGold(c.x, c.y - 10, U.randi(10, 25) * lvl * (c.tier + 1));
@@ -308,13 +354,23 @@
       A('save');
       FX.burst(s.x, s.y - 20, { n: 30, colors: ['#9ff3ff', '#ffffff'], spd: 80, life: 0.9, grav: -40, size: 2, glow: true });
       DL.Save.write();
+      DL.Save.autoMsg = 'Jogo salvo no santuário'; DL.Save.autoT = 2.2;
       DL.Game.openShrine();
     }
 
     // ---- Atualização ------------------------------------------------------------------------------------
     update(dt) {
-      const sdt = FX.hitstop > 0 ? dt * 0.08 : dt;
+      const slowK = FX.tickSlow(dt);
+      const sdt = (FX.hitstop > 0 ? dt * 0.08 : dt) * slowK;
       if (FX.hitstop > 0) FX.hitstop -= dt;
+      if (this.revealT > 0) this.revealT -= dt;
+      const eSlow = this.enemySlow; this.enemySlow = 1;
+      if (DL.Divine && DL.Divine.pending && !this.cutscene && !DL.Game.top()) { const pd = DL.Divine.pending; DL.Divine.pending = null; DL.Divine.appear(this, pd.lines); }
+      if (DL.Style) DL.Style.update(this, dt);
+      if (DL.Env) DL.Env.update(this, sdt);
+      if (DL.Events) DL.Events.update(this, sdt);
+      if (DL.Explore) DL.Explore.update(this, sdt);
+      if (DL.Music) DL.Music.update(this, dt);
       this.time += sdt;
       DL.profile.stats.time += dt;
       const p = this.player;
@@ -333,19 +389,19 @@
         const tg = this.nearestPlayer(e.cx, e.cy);
         if (Math.abs(e.cx - tg.cx) > 560 && !e.aggro && !e.dead) continue; // fora da tela: dorme
         this.player = tg;
-        const alive = e.update(sdt, this);
+        const alive = e.update(sdt * eSlow, this);
         this.player = p;
         if (!alive) this.enemies.splice(i, 1);
       }
       if (this.boss) {
         this.player = this.nearestPlayer(this.boss.cx, this.boss.cy);
-        const alive = this.boss.update(sdt, this);
+        const alive = this.boss.update(sdt * eSlow, this);
         this.player = p;
         if (!alive) this.boss = null;
       }
       for (let i = this.allies.length - 1; i >= 0; i--) if (!this.allies[i].update(sdt, this)) this.allies.splice(i, 1);
-      for (let i = this.projs.length - 1; i >= 0; i--) if (!this.projs[i].update(this, sdt)) this.projs.splice(i, 1);
-      for (let i = this.effects.length - 1; i >= 0; i--) if (!this.effects[i].update(sdt, this)) this.effects.splice(i, 1);
+      for (let i = this.projs.length - 1; i >= 0; i--) { const pr = this.projs[i]; if (pr && !pr.update(this, sdt) && this.projs[i] === pr) this.projs.splice(i, 1); }
+      for (let i = this.effects.length - 1; i >= 0; i--) { const ef = this.effects[i]; if (ef && !ef.update(sdt, this) && this.effects[i] === ef) this.effects.splice(i, 1); }
       this.updatePickups(sdt);
       // relíquia escondida
       const rl = this.level.relic;
@@ -381,7 +437,8 @@
         }
         if (k.y > this.level.pxH + 20) { this.pickups.splice(i, 1); continue; }
         if (k.t > 0.35 && d < 14 && !p.dead) {
-          if (k.kind === 'gold') { DL.profile.gold += k.value; A('coin', 0.5); FX.text(k.x, k.y - 6, '+' + k.value, '#ffd23f'); }
+          if (k.kind === 'gold') { DL.profile.gold += k.value; A('coin', 0.5); FX.text(k.x, k.y - 6, '+' + k.value, '#ffd23f'); if (DL.Divine) DL.Divine.notify('gold', k.value); }
+          else if (k.kind === 'mat') { DL.profile.mats[k.mat] = (DL.profile.mats[k.mat] || 0) + k.value; A('pickup', 0.5); FX.text(k.x, k.y - 6, '+' + k.value + (k.mat === 'ess' ? ' Essência' : ' Fragmento'), k.mat === 'ess' ? '#5af0ff' : '#c6d0dc'); }
           else if (k.kind === 'potion') { DL.profile.potions[k.ptype]++; A('pickup'); FX.text(k.x, k.y - 6, DL.POTIONS[k.ptype].name, '#ff8a8a'); }
           else if (k.kind === 'item') {
             if (!DL.Prog.addItem(k.item)) { if (k.t > 2) { k.t = 0.4; DL.UI.toast('Inventário cheio! Venda itens no inventário.', '#ff6a6a'); } continue; }
@@ -448,9 +505,13 @@
       const cam = { x: Math.round(this.cam.x + sh.x), y: Math.round(this.cam.y + sh.y) };
       const L = this.level, t = this.time;
       L.drawBg(g, cam);
+      if (DL.Scenery) DL.Scenery.drawBack(g, cam, t, L);
       L.drawDecor(g, cam, t);
       L.drawTiles(g, cam, t);
+      if (DL.Env) DL.Env.drawBack(g, cam, t, this);
       L.drawObjects(g, cam, t, this);
+      if (DL.Scenery) DL.Scenery.drawMid(g, cam, t, L);
+      if (DL.Explore) DL.Explore.draw(g, cam, t, this);
       if (this.safeZone) {
         const x = this.safeZone.x - cam.x, y = 14 * T - cam.y;
         g.globalCompositeOperation = 'lighter';
@@ -474,9 +535,14 @@
       }
       for (const pr of this.projs) pr.draw(g, cam, t);
       for (const e of this.effects) if (!e.back) e.draw(g, cam, t);
+      if (DL.Style) DL.Style.drawWorld(g, cam, this, t);
       FX.draw(g, cam);
-      FX.drawLighting(g, cam, this.R.dark, '#05030a');
+      if (DL.Scenery) DL.Scenery.drawFront(g, cam, t, L, this);
+      if (DL.Env) DL.Env.drawFront(g, cam, t, this);
+      if (DL.Scenery) DL.Scenery.drawRays(g, cam, t, L, this);
+      FX.drawLighting(g, cam, DL.Env ? DL.Env.darkness(this) : this.R.dark, '#05030a');
       if (FX.tint) { g.fillStyle = U.rgba(FX.tint.col, FX.tint.a); g.fillRect(0, 0, DL.VW, DL.VH); }
+      if (DL.Scenery) DL.Scenery.drawVignette(g);
       if (this.boss && this.boss.id === 'maldrak' && this.boss.phase === 3 && !this.boss.dead) {
         g.fillStyle = U.rgba('#ff0000', 0.06 + 0.04 * Math.sin(t * 4));
         g.fillRect(0, 0, DL.VW, DL.VH);
@@ -493,6 +559,9 @@
         P.rect(g, x - w / 2, y - 3, Math.max(1, w / 2), 6, '#fff0a0');
       } else if (k.kind === 'potion') {
         g.drawImage(S.icons[DL.POTIONS[k.ptype].icon], Math.round(x - 8), Math.round(y - 12));
+      } else if (k.kind === 'mat') {
+        g.drawImage(S.icons[k.mat === 'ess' ? 'essencia' : 'fragmento'], Math.round(x - 8), Math.round(y - 12));
+        FX.light(k.x, k.y - 6, 18, k.mat === 'ess' ? '#5af0ff' : '#c6d0dc', 0.3);
       } else if (k.kind === 'item') {
         const col = DL.RARITY[k.item.rarity].color;
         if (k.item.rarity >= 2) { g.fillStyle = U.rgba(col, 0.25 + 0.1 * Math.sin(t * 5)); g.fillRect(Math.round(x - 2), Math.round(y - 60), 4, 56); }

@@ -28,6 +28,15 @@ lendários atravessam os reinos para purificá-los e enfrentar Maldrak em seu co
 
 ## Telas
 
+![Poderes divinos em ação](docs/poderes.gif)
+
+| | |
+|---|---|
+| ![Escolha do Panteão](docs/panteao.jpg) | ![Poderes de Poseidon](docs/poderes.jpg) |
+| **Panteão:** 10 deuses gregos, cada um com visual próprio | **Poderes divinos:** 5 por deus, nas teclas 1 a 5 |
+| ![Reino Congelado](docs/reino_congelado.jpg) | ![Cavernas de Fogo](docs/cavernas.jpg) |
+| **Reino Congelado:** neve, aurora e torres de gelo | **Cavernas de Fogo:** cachoeiras de lava e rachaduras em brasa |
+
 | | |
 |---|---|
 | ![Tela de título](docs/titulo.jpg) | ![Exploração na Floresta Sombria](docs/exploracao.jpg) |
@@ -71,8 +80,19 @@ Vorthak (mago supremo), Ciclope Ancestral e **Maldrak**:
 - Fase 2: voa, derruba meteoros na arena, invoca monstros e ataca em área.
 - Fase 3: olhos vermelhos, ataques dos seis elementos corrompidos e o golpe final "Devoração dos Mundos".
 
+**Panteão (herança divina)** — depois do primeiro chefe o herói escolhe um dos 10 deuses (Zeus, Poseidon, Hades,
+Ares, Atena, Apolo, Ártemis, Hefesto, Hermes e Deméter). Cada deus dá **5 poderes**: 3 desde o início, o 4º no
+Grau Divino 2 e o supremo no Grau 3, além da Ascensão (forma divina temporária), bênçãos, arma sagrada, provações
+e uma árvore divina. Na Nova Jornada+ os deuses de campanhas anteriores viram herança.
+
+**Chefões em 3 fases** — todo chefe ganha golpes novos nas fases 2 e 3, emenda combos e depois fica **exausto**
+(a janela de contra-ataque), resiste a atordoamentos seguidos e entra em **fúria** abaixo de 15% de vida. Cada troca
+de fase deixa cair uma poção: difícil, mas justo. Há ainda 5 chefes lendários escondidos.
+
 **Regiões** — Vila de Eldoria, Floresta Sombria, Montanhas dos Gigantes, Cavernas de Fogo, Reino Congelado,
-Castelo das Trevas, Abismo Esquecido e Covil de Maldrak. Cada uma tem cenário com parallax, perigos próprios
+Castelo das Trevas, Abismo Esquecido e Covil de Maldrak. Cada uma tem cenário com parallax, marcos de paisagem
+próprios, clima (chuva, tempestade, neve, neblina), ciclo de dia e noite, lava, cogumelos que brilham, primeiro plano
+em silhueta, feixes de luz e segredos para explorar, perigos próprios
 (espinhos, lava, gelo, vazio), baús, baú secreto, tesouro escondido, santuários (salvar, loja, trocar de herói),
 missões e portal para o chefe.
 
@@ -122,7 +142,9 @@ Saque, ouro e progresso ficam na campanha de quem hospeda.
 | Ultimate (nível 3+, barra cheia) | I | RT |
 | Magia elemental | O | RB |
 | Combinação de elementos (nível 2+) | P | L3 |
-| Trocar elemento | Q / E ou 1–6 | Analógico direito / R3 |
+| Trocar elemento | Q / E | Analógico direito / R3 |
+| Poderes divinos 1 a 5 | 1 2 3 4 5 | LB+RB (com ↑, ↓, no ar ou bloqueando) |
+| Ascensão (energia divina cheia) | segurar R | segurar LB+RB |
 | Interagir | F | D-pad ▲ |
 | Poção de vida / mana | H / G | D-pad ▼ |
 | Herói e inventário | B ou Tab | Back |
@@ -174,6 +196,10 @@ docs/                  imagens do README
   mundo e envia apenas um *bitmask* de comandos. O anfitrião transmite a tela em JPEG (~20 quadros/s) e os eventos
   de som, então não há dessincronização entre os PCs. O servidor em Python implementa o protocolo WebSocket
   (RFC 6455) só com a biblioteca padrão.
+
+### Modo administrador
+Abra o jogo por `Jogar (ADM).bat` (ou com `?adm=1` no endereço) e aperte **F8**: troca de deus, libera os 5
+poderes e a árvore divina, energia infinita, sem recarga, invencível, golpe fatal, níveis, ouro e itens divinos.
 
 ### Modo de depuração
 Adicione `?debug=1` ao endereço: F2 libera tudo, F3 dá +5 níveis, F4 leva ao chefe (ou tira 20% da vida dele),

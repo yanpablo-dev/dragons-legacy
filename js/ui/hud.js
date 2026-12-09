@@ -56,6 +56,36 @@
       sx += 90;
     }
 
+    // ---- herança divina: energia, poder e Ascensão ----
+    const Dv = DL.Divine;
+    if (Dv && Dv.has()) {
+      const Gd = Dv.god(), eMax = Dv.ENERGY_MAX, e = p.divE || 0;
+      const n = Gd.powers ? 5 : 1;
+      UI.panel(460, 14, 448, 92, { alpha: 0.82 });
+      UI.text(Gd.name + ' · Grau ' + Dv.state().rank + (prof.ngp ? '   NG+' + prof.ngp : ''), 472, 30, { size: 13, fam: UI.FONT_B, col: Gd.color, maxW: 260 });
+      const full = e >= eMax;
+      UI.bar(740, 22, 156, 10, e, eMax, full ? U.mix(Gd.color, '#ffffff', 0.5 + 0.5 * Math.sin(UI.t * 8)) : Gd.color);
+      UI.text(p.ascT > 0 ? 'ASCENSÃO ' + Math.ceil(p.ascT) + 's' : full && Dv.canAscend() ? 'Segure ' + I.label('divine') + ': Ascensão' : Math.floor(e) + '%', 896, 42, { size: 10, fam: UI.FONT_B, col: p.ascT > 0 ? '#ffffff' : '#c8b8a0', align: 'right' });
+      const sel = Dv.pickSlot ? Dv.pickSlot(p) : 0;
+      for (let i = 0; i < n; i++) {
+        const x = 472 + i * 86, y = 46, w = 82, h = 52;
+        const P2 = Gd.powers ? Gd.powers[i] : Gd.power;
+        const open = !Dv.slotUnlocked || Dv.slotUnlocked(i);
+        const cost = Dv.slotCost ? Dv.slotCost(p, i) : Dv.powerCost(p);
+        const cd = (p.divCds && p.divCds[i]) || 0;
+        const ready = open && cd <= 0 && e >= cost;
+        c.fillStyle = i === sel && open ? U.rgba(Gd.color, 0.25) : 'rgba(10,6,12,0.7)';
+        c.fillRect(x, y, w, h);
+        c.strokeStyle = !open ? '#3a2a34' : i === sel ? '#ffffff' : ready ? Gd.color : '#5a4a54';
+        c.lineWidth = i === sel ? 2 : 1; c.strokeRect(x, y, w, h);
+        UI.text(Dv.slotLabel ? Dv.slotLabel(i) : I.label('divine'), x + 4, y + 10, { size: 10, fam: UI.FONT_B, col: '#ffd23f' });
+        UI.text(String(cost), x + w - 4, y + 10, { size: 10, fam: UI.FONT_B, col: e >= cost ? '#8ab0ff' : '#ff6a6a', align: 'right' });
+        UI.text(open ? P2.name : 'Grau ' + Dv.SLOTS[i].unlock, x + w / 2, y + 32, { size: 11, fam: UI.FONT_B, align: 'center', col: open ? (ready ? '#fff4d0' : '#8a7a70') : '#5a4a54', maxW: w - 6 });
+        if (open && cd > 0) { const k = cd / Dv.SLOTS[i].cd; c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(x + 1, y + h - 1 - (h - 2) * k, w - 2, (h - 2) * k); UI.text(cd.toFixed(1), x + w / 2, y + 46, { size: 11, align: 'center', fam: UI.FONT_B }); }
+        if (!open) { c.fillStyle = '#5a4a54'; c.fillRect(x + w / 2 - 4, y + 40, 8, 6); c.strokeStyle = '#5a4a54'; c.beginPath(); c.arc(x + w / 2, y + 40, 3, Math.PI, 0); c.stroke(); }
+      }
+    }
+
     // ---- heróis dos convidados (co-op) ----
     (W.guests || []).forEach((g, i) => {
       const y = 158 + i * 54;
@@ -120,7 +150,8 @@
     if (miniLevel !== L) buildMini(L);
     const mw = 270, mh = 82, mx = 1280 - mw - 18, my = 18;
     UI.panel(mx - 8, my - 8, mw + 16, mh + 52, { alpha: 0.82 });
-    UI.text(W.R.name + (W.mode === 'boss' ? ' — Arena' : ''), mx + mw / 2, my + 8, { size: 15, align: 'center', col: UI.GOLD });
+    UI.text(W.R.name + (W.mode === 'boss' ? ' — Arena' : W.mode === 'secret' && W.site ? ' — ' + DL.Explore.KINDS[W.site.kind].name : ''), mx + mw / 2, my + 8, { size: 15, align: 'center', col: UI.GOLD, maxW: mw });
+    if (DL.Env && W.env && W.mode === 'field') UI.text([DL.Env.timeLabel(W), DL.Env.weatherLabel(W)].filter(Boolean).join(' · '), mx + mw / 2, my + mh + 40, { size: 11, align: 'center', fam: UI.FONT_B, col: '#9ab0c8' });
     const sc = 4;
     const viewT = mw / sc;
     const px = p.cx / T;
@@ -135,6 +166,7 @@
     for (const e of W.enemies) if (!e.dead) dot(e.cx, e.cy, e.elite ? '#ffcf3a' : '#ff4040', 2);
     for (const ch of L.chests) if (!ch.opened && (!ch.secret || Math.abs(ch.x - p.cx) < 200)) dot(ch.x, ch.y - 6, '#ffd23f', 3);
     for (const s of L.shrines) dot(s.x, s.y - 10, '#4aa3ff', 3);
+    if (W.sites && DL.Explore) for (const s of W.sites) if (W.revealT > 0 || s.open || Math.abs(s.x - p.cx) < 120) dot(s.x, s.y - 8, DL.Explore.isDone(W, s) ? '#6a8a6a' : '#7affe0', 3);
     if (L.portal && L.portal.active) dot(L.portal.x, L.portal.y - 16, '#c04cff', 4);
     if (W.boss && !W.boss.dead) dot(W.boss.cx, W.boss.cy, '#ff2020', 5);
     dot(p.cx, p.cy, Math.floor(UI.t * 4) % 2 ? '#ffffff' : '#7affb0', 3);
@@ -193,6 +225,22 @@
       const x = k < 0.2 ? U.lerp(1500, 640, k / 0.2) : k > 0.8 ? U.lerp(640, -300, (k - 0.8) / 0.2) : 640;
       c.fillStyle = 'rgba(255,200,60,0.2)'; c.fillRect(0, 380, 1280, 70);
       UI.text(u.name.toUpperCase(), x, 415, { size: 42, align: 'center', col: '#fff4d0', glow: '#ffb02a', glowR: 24 });
+    }
+    // ---- estilo, provações e eventos ----
+    if (DL.Style) DL.Style.drawHUD(W);
+    if (DL.Events) DL.Events.drawHUD(W);
+    // ---- sussurro do deus ----
+    if (Dv && Dv.whisper && !W.cutscene) {
+      const w = Dv.whisper, a = Math.min(1, w.t * 1.5);
+      UI.text(w.name + ': “' + w.text + '”', 640, 520, { size: 17, align: 'center', fam: UI.FONT_B, col: w.col, alpha: a, maxW: 900, glow: w.col, glowR: 8 });
+    }
+    // ---- salvamento automático ----
+    const Sv = DL.Save;
+    if (Sv.autoT > 0) {
+      Sv.autoT -= dt;
+      const a = Math.min(1, Sv.autoT * 2);
+      UI.icon(S.icons.cristal || S.icons.ouro, 1040, 600, 1.4, a * (0.6 + 0.4 * Math.sin(UI.t * 10)));
+      UI.text(Sv.autoMsg || 'Salvando...', 1070, 612, { size: 13, fam: UI.FONT_B, col: '#9ff3ff', alpha: a });
     }
     // dica inicial
     if (W.R.id === 1 && W.mode === 'field' && W.time < 14 && !W.cutscene) {

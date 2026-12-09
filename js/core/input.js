@@ -32,7 +32,9 @@
     tabPrev: ['KeyQ'],
     tabNext: ['KeyE'],
     sell: ['KeyX', 'Delete'],
-    e1: ['Digit1'], e2: ['Digit2'], e3: ['Digit3'], e4: ['Digit4'], e5: ['Digit5'], e6: ['Digit6'],
+    divine: ['KeyR'],
+    // poderes divinos 1 a 5 (teclado numérico também funciona)
+    d1: ['Digit1', 'Numpad1'], d2: ['Digit2', 'Numpad2'], d3: ['Digit3', 'Numpad3'], d4: ['Digit4', 'Numpad4'], d5: ['Digit5', 'Numpad5'],
   };
   // Layout padrão (Xbox): 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10 L3, 11 R3, 12-15 direcional
   const PADMAP = {
@@ -96,6 +98,8 @@
     I.padName = pad.id;
     const b = (i) => pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5);
     for (const a in PADMAP) if (PADMAP[a].some(b)) out[a] = true;
+    // LB + RB juntos: poder divino (não dispara o especial nem a magia)
+    if (b(4) && b(5)) { out.divine = true; delete out.special; delete out.spell; delete out.tabPrev; delete out.tabNext; }
     const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0, rx = pad.axes[2] || 0;
     I.padAxes = [ax, ay, rx, pad.axes[3] || 0];
     if (ax < -0.4) out.left = true;
@@ -151,8 +155,8 @@
   /** Nome da tecla/botão para exibir dicas na interface. */
   I.label = function (a) {
     const pad = I.last === 'pad';
-    const P = { jump: 'A', attack: 'X', heavy: 'Y', dodge: 'B', block: 'LT', special: 'LB', ultimate: 'RT', spell: 'RB', combo: 'L3', elemNext: 'R3', interact: '▲', potion: '▼', pause: 'Start', inventory: 'Back', confirm: 'A', back: 'B' };
-    const K = { jump: 'Espaço', attack: 'J', heavy: 'K', dodge: 'Shift', block: 'S', special: 'U', ultimate: 'I', spell: 'O', combo: 'P', elemPrev: 'Q', elemNext: 'E', interact: 'F', potion: 'H', mpotion: 'G', pause: 'Esc', inventory: 'B', map: 'M', confirm: 'Enter', back: 'Esc' };
+    const P = { jump: 'A', attack: 'X', heavy: 'Y', dodge: 'B', block: 'LT', special: 'LB', ultimate: 'RT', spell: 'RB', combo: 'L3', elemNext: 'R3', interact: '▲', potion: '▼', pause: 'Start', inventory: 'Back', confirm: 'A', back: 'B', divine: 'LB+RB' };
+    const K = { jump: 'Espaço', attack: 'J', heavy: 'K', dodge: 'Shift', block: 'S', special: 'U', ultimate: 'I', spell: 'O', combo: 'P', elemPrev: 'Q', elemNext: 'E', interact: 'F', potion: 'H', mpotion: 'G', pause: 'Esc', inventory: 'B', map: 'M', confirm: 'Enter', back: 'Esc', divine: 'R', d1: '1', d2: '2', d3: '3', d4: '4', d5: '5' };
     return (pad ? P[a] : K[a]) || a;
   };
 })();

@@ -17,6 +17,12 @@
 
   C.elemMult = function (t, el) {
     if (!el) return 1;
+    const W = DL.Game && DL.Game.world;
+    if (W && W.chaos && W.chaos.invert) {
+      // Guardião do Caos: fraquezas viram resistências e vice-versa
+      const m = (t.weak && t.weak[el] !== undefined) ? t.weak[el] : (t.resist && t.resist[el] !== undefined) ? t.resist[el] : 1;
+      return m === 1 ? 1 : U.clamp(1 / Math.max(0.25, m), 0.3, 2);
+    }
     if (t.weak && t.weak[el] !== undefined) return t.weak[el];
     if (t.resist && t.resist[el] !== undefined) return t.resist[el];
     return 1;
@@ -26,9 +32,12 @@
   C.hitEnemy = function (W, e, info) {
     if (!e || e.dead || e.invuln) return 0;
     const p = info.by || W.player, st = p.st;
+    const hero = !!p.H;
     let dmg = info.dmg;
     const crit = info.crit !== undefined ? info.crit : Math.random() < st.crit + (info.critBonus || 0);
     if (crit) dmg *= st.critDmg;
+    if (hero && DL.Divine) dmg *= DL.Divine.dmgMult(p, e, info);
+    if (hero && DL.Style) dmg *= DL.Style.dmgMult(W, p, e, info);
     const em = C.elemMult(e, info.el);
     dmg *= em;
     if (e.dmgTakenMult) dmg *= e.dmgTakenMult;
@@ -56,13 +65,23 @@
     if (e.onHit) e.onHit(info, W, dmg);
     if (!info.noUlt) p.ult = Math.min(100, p.ult + (info.src === 'melee' ? 2.2 : 1.3) * st.ultRate);
     W.stats.dealt += dmg;
-    if (e.hp <= 0 && !e.dead) e.die(W, info);
+    if (hero) {
+      if (DL.Style) DL.Style.onHit(W, p, e, info, dmg, crit);
+      if (DL.Divine) DL.Divine.onHitEnemy(W, e, info, dmg, crit, p);
+    }
+    if (e.hp <= 0 && !e.dead) {
+      e.killedBy = hero ? p : null;
+      e.die(W, info);
+      if (hero && DL.Divine) DL.Divine.onKill(W, e, p);
+      if (hero && DL.Style) DL.Style.onKill(W, p, e, info);
+    }
     return dmg;
   };
 
   /** Dano em um jogador. info: {dmg, el, knock, srcX, src, status, unblockable} */
   C.hitPlayer = function (W, info) {
     const p = info.target || W.player;
+    if (p && !p.dead && p.state === 'dodge' && !p.pdUsed && p.dodgeT > 0.08 && DL.Style) { p.pdUsed = true; DL.Style.onPerfectDodge(W, p, info); }
     if (!p || p.dead || p.inv > 0 || p.invuln > 0 || W.cutscene) return 0;
     const st = p.st, H = p.H;
     const dir = info.srcX !== undefined ? U.sign(p.cx - info.srcX) : -p.face;
@@ -80,6 +99,8 @@
         p.ult = Math.min(100, p.ult + (st.mastery && p.id === 'cavaleiro' ? 25 : 8));
         if (info.src && info.src.stun) info.src.stun(info.src.isBoss ? 0.6 : 1.4);
         W.stats.parries++;
+        if (DL.Style) DL.Style.onParry(W, p, info);
+        if (DL.Divine) { DL.Divine.notify('parry'); DL.Divine.gainEnergy(p, 10); if (p.st.itemFx && p.st.itemFx.aegis) p.heal(p.st.maxHp * 0.05); }
         return 0;
       }
       dmg *= 1 - H.block;
@@ -89,6 +110,9 @@
     }
     dmg *= 1 - st.def / (st.def + 90);
     if (p.stoneT > 0) dmg *= 0.6;
+    if (info.el && st.res) dmg *= 1 - st.res;
+    if (DL.Divine) dmg *= DL.Divine.incomingMult(p);
+    if (W.diffMult) dmg *= W.diffMult;
     dmg = Math.max(1, Math.round(dmg * U.rand(0.92, 1.08)));
     if (p.shieldHP > 0) {
       const ab = Math.min(p.shieldHP, dmg);
@@ -98,6 +122,7 @@
       if (dmg <= 0) { FX.text(p.cx, p.y - 6, 'ABSORVIDO', '#fff6c2'); return 0; }
     }
     p.hp -= dmg;
+    if (info.src && info.src.lifesteal && !info.src.dead) { info.src.hp = Math.min(info.src.maxHp, info.src.hp + dmg * info.src.lifesteal); FX.text(info.src.cx, info.src.y, '+' + Math.round(dmg * info.src.lifesteal), '#7affb0'); }
     p.ult = Math.min(100, p.ult + 3 * st.ultRate);
     FX.text(p.cx, p.y - 6, dmg, '#ff4a4a', dmg > st.maxHp * 0.2);
     FX.blood(p.cx, p.cy, '#c0283a', 6);
@@ -106,8 +131,10 @@
     DL.Audio.sfx('hurt');
     W.stats.taken += dmg;
     if (info.status) C.applyStatus(p, info.status);
+    if (DL.Style) DL.Style.onHurt(W, p, dmg);
+    if (DL.Divine) DL.Divine.onHurt(p);
     p.onHurt(dir, knock, info);
-    if (p.hp <= 0) p.die(W);
+    if (p.hp <= 0 && !(DL.Divine && DL.Divine.tryImmortal(W, p))) p.die(W);
     return dmg;
   };
 

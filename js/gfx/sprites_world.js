@@ -374,6 +374,20 @@
     icon('vento', (g) => { P.curve(g, [[1, 5], [10, 5], [13, 2]], '#bff4e8', 1.6); P.curve(g, [[1, 9], [12, 9], [15, 12]], '#7fd8ff', 1.6); P.curve(g, [[3, 13], [8, 13]], '#bff4e8', 1.4); });
     icon('sol', (g) => { for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; P.line(g, 8, 8, 8 + Math.cos(a) * 7, 8 + Math.sin(a) * 7, '#ffd86b', 1.3); } P.circ(g, 8, 8, 4, '#fff6c2'); });
     icon('trevas', (g) => { P.circ(g, 8, 8, 7, '#8a3cff'); P.circ(g, 10, 6, 6, '#1a0a26'); P.px(g, 5, 9, '#ff3b6a'); });
+    // ---- expansão: novos equipamentos, materiais e símbolos divinos ----
+    icon('capacete', (g) => { P.poly(g, [[3, 10], [3, 6], [6, 2], [10, 2], [13, 6], [13, 10]], '#9aa7b8'); P.rect(g, 3, 9, 10, 3, '#5b6577'); P.rect(g, 7, 6, 2, 6, '#2a2a34'); P.px(g, 8, 1, '#d23a2e'); });
+    icon('botas', (g) => { P.poly(g, [[4, 2], [9, 2], [9, 10], [14, 11], [14, 14], [4, 14]], '#7a4a22'); P.rect(g, 4, 12, 10, 2, '#3a2618'); P.rect(g, 4, 4, 5, 1, '#c9962e'); });
+    icon('anel', (g) => { g.strokeStyle = '#e0b040'; g.lineWidth = 2.2; g.beginPath(); g.arc(8, 10, 4.5, 0, Math.PI * 2); g.stroke(); P.poly(g, [[8, 1], [11, 4], [8, 7], [5, 4]], '#5af0ff'); P.px(g, 7, 3, '#ffffff'); });
+    icon('tridente', (g) => { P.line(g, 3, 15, 11, 5, '#c9962e', 1.8); P.line(g, 9, 3, 13, 7, '#7fe0ff', 1.6); P.line(g, 11, 5, 15, 1, '#7fe0ff', 1.6); P.line(g, 9, 3, 9, 0, '#7fe0ff', 1.4); P.line(g, 13, 7, 16, 7, '#7fe0ff', 1.4); });
+    icon('foice', (g) => { P.line(g, 4, 15, 9, 2, '#3a2a3a', 1.8); P.curve(g, [[9, 2], [14, 3], [15, 8]], '#c8c0e0', 2); P.px(g, 14, 4, '#8a3cff'); });
+    icon('machado', (g) => { P.line(g, 3, 15, 11, 4, '#6a3a1e', 2); P.poly(g, [[9, 1], [15, 3], [15, 9], [11, 7]], '#c8ccd4'); P.line(g, 15, 3, 15, 9, '#ff3a2a', 1); });
+    icon('egide', (g) => { P.circ(g, 8, 8, 7, '#c9962e'); P.circ(g, 8, 8, 5, '#e8e2d0'); P.circ(g, 8, 8, 2.5, '#5a7aa0'); P.px(g, 8, 8, '#ffffff'); });
+    icon('martelo_forja', (g) => { P.line(g, 3, 14, 10, 7, '#5a3a1e', 2.2); P.poly(g, [[6, 3], [12, 0], [16, 6], [10, 9]], '#3a3a44'); P.line(g, 8, 4, 13, 8, '#ff7a1a', 1.2); });
+    icon('fragmento', (g) => { P.poly(g, [[8, 1], [13, 6], [11, 15], [5, 15], [3, 6]], '#8a94a4'); P.poly(g, [[8, 1], [10, 6], [8, 12], [5, 6]], '#c6d0dc'); });
+    icon('essencia', (g) => { P.circ(g, 8, 9, 5.5, '#5af0ff'); P.circ(g, 8, 9, 3, '#e8ffff'); P.poly(g, [[8, 0], [10, 4], [6, 4]], '#5af0ff'); });
+    icon('divino', (g) => { for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; P.line(g, 8, 8, 8 + Math.cos(a) * 7, 8 + Math.sin(a) * 7, '#5af0ff', 1.2); } P.circ(g, 8, 8, 3.5, '#fff6c2'); P.px(g, 8, 8, '#ffffff'); });
+    icon('pergaminho', (g) => { P.rect(g, 3, 3, 10, 11, '#e8d8b0'); P.rect(g, 2, 2, 12, 2, '#a8743c'); P.rect(g, 2, 13, 12, 2, '#a8743c'); P.line(g, 5, 6, 11, 6, '#7a5a3a', 1); P.line(g, 5, 9, 10, 9, '#7a5a3a', 1); });
+    icon('caveira', (g) => { P.circ(g, 8, 7, 5.5, '#e6e1cf'); P.rect(g, 5, 11, 6, 3, '#e6e1cf'); P.rect(g, 5, 6, 2, 2, '#16121c'); P.rect(g, 9, 6, 2, 2, '#16121c'); });
   };
   S.ELEM_ICON = { raio: 'relampago', fogo: 'chama', terra: 'rocha', ar: 'vento', luz: 'sol', trevas: 'trevas' };
 

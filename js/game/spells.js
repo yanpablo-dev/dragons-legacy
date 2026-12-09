@@ -61,6 +61,12 @@
       } else {
         for (const pl of W.allPlayers()) {
           if (pl.dead || !C.circleRect(this.x, this.y, this.r, pl.rect())) continue;
+          if (DL.Divine && DL.Divine.reflects(pl) && (pl.reflectT > 0 || U.sign(this.vx) === -pl.face)) {
+            // Égide: devolve o projétil
+            this.owner = 'p'; this.by = pl; this.vx = -this.vx * 1.2; this.vy = -this.vy; this.dmg = Math.max(this.dmg, pl.st.str) * 1.5; this.hit.clear(); this.life = 1.5;
+            FX.ring(this.x, this.y, '#e8d79a', 12, 0.25, 2); A('parry', 0.6);
+            return true;
+          }
           C.hitPlayer(W, { target: pl, dmg: this.dmg, el: this.el, knock: this.knock, srcX: this.x - this.vx * 0.05, status: this.status, src: this.src, unblockable: this.unblockable });
           this.end(W);
           return false;
@@ -80,6 +86,7 @@
       const x = this.x - cam.x, y = this.y - cam.y;
       const a = Math.atan2(this.vy, this.vx);
       const k = this.kind;
+      if (this.drawFn) return this.drawFn(g, x, y, a, time, this);
       if (k === 'arrow' || k === 'bigarrow' || k === 'firearrow') {
         const L = k === 'bigarrow' ? 14 : 9;
         const dx = Math.cos(a), dy = Math.sin(a);
@@ -129,7 +136,26 @@
     }
   }
   Sp.Proj = Proj;
-  Sp.proj = (W, o) => { const p = new Proj(o); W.projs.push(p); return p; };
+  Sp.proj = (W, o) => { if ((o.owner || 'p') === 'p') Sp.aimAssist(W, o); const p = new Proj(o); W.projs.push(p); return p; };
+  /** Mira assistida (Configurações → Mira assistida): inclina projéteis horizontais
+   *  do herói em direção ao alvo mais próximo à frente, dentro de um cone. */
+  Sp.aimAssist = function (W, o) {
+    const k = DL.settings.aim || 0;
+    if (k <= 0 || !o.vx || o.homing || o.grav) return;
+    const dir = Math.sign(o.vx), spd = Math.hypot(o.vx, o.vy || 0);
+    let best = null, bd = 1e9;
+    for (const t of W.targets()) {
+      const dx = (t.cx - o.x) * dir, dy = t.cy - o.y;
+      if (dx < 10 || dx > 260 || Math.abs(dy) > dx * (0.25 + 0.55 * k) + 8) continue;
+      const d = dx + Math.abs(dy) * 2;
+      if (d < bd) { bd = d; best = t; }
+    }
+    if (!best) return;
+    const ang = Math.atan2(best.cy - o.y, Math.abs(best.cx - o.x));
+    const cur = Math.atan2(o.vy || 0, Math.abs(o.vx));
+    const a = cur + (ang - cur) * Math.min(1, k * 1.2);
+    o.vx = dir * Math.cos(a) * spd; o.vy = Math.sin(a) * spd;
+  };
 
   /** Explosão circular com dano em área. */
   Sp.boom = function (W, x, y, r, dmg, el, owner, o = {}) {
