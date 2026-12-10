@@ -93,6 +93,18 @@ test('cria perfil, salva e carrega', () => {
   assert.strictEqual(p.heroes.cavaleiro.lvl, 1);
 });
 
+test('salvamento que falha avisa o jogador em vez de dizer "salvo"', () => {
+  const orig = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  try {
+    assert.strictEqual(DL.Save.autosave('Progresso salvo'), false);
+    assert.strictEqual(DL.Save.autoFail, true);
+    assert.match(DL.Save.autoMsg, /Não foi possível salvar/);
+  } finally { localStorage.setItem = orig; }
+  assert(DL.Save.write());
+  assert.strictEqual(DL.Save.autoFail, false);
+});
+
 test('progressão: XP, atributos, habilidades e equipamento', () => {
   const h = DL.Prog.hero();
   const lv = DL.Prog.addXP(DL.Prog.xpNext(1) + DL.Prog.xpNext(2) + 5);

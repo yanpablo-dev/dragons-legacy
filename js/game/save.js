@@ -8,7 +8,7 @@
   const KEY = 'dragonslegacy_save_v1';
   const SKEY = 'dragonslegacy_settings_v1';
   const AKEY = 'dragonslegacy_arquivo_v1';
-  const Save = (DL.Save = { lastAuto: 0, autoMsg: '', autoT: 0 });
+  const Save = (DL.Save = { lastAuto: 0, autoMsg: '', autoT: 0, autoFail: false });
 
   Save.has = function () {
     try { return !!localStorage.getItem(KEY); } catch (e) { return false; }
@@ -18,10 +18,15 @@
     try {
       DL.profile.savedAt = Date.now();
       localStorage.setItem(KEY, JSON.stringify(DL.profile));
+      Save.autoFail = false;
       Save.autoT = Math.max(Save.autoT, 1.2);
       return true;
     } catch (e) {
+      // armazenamento cheio ou bloqueado: o jogador precisa saber que o progresso não foi guardado
       console.warn('Falha ao salvar', e);
+      Save.autoFail = true;
+      Save.autoMsg = 'Não foi possível salvar (armazenamento do navegador cheio ou bloqueado)';
+      Save.autoT = 4;
       return false;
     }
   };

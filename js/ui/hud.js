@@ -240,7 +240,7 @@
       Sv.autoT -= dt;
       const a = Math.min(1, Sv.autoT * 2);
       UI.icon(S.icons.cristal || S.icons.ouro, 1040, 600, 1.4, a * (0.6 + 0.4 * Math.sin(UI.t * 10)));
-      UI.text(Sv.autoMsg || 'Salvando...', 1070, 612, { size: 13, fam: UI.FONT_B, col: '#9ff3ff', alpha: a });
+      UI.text(Sv.autoMsg || 'Salvando...', 1070, 612, { size: 13, fam: UI.FONT_B, col: Sv.autoFail ? '#ff8a8a' : '#9ff3ff', alpha: a });
     }
     // dica inicial
     if (W.R.id === 1 && W.mode === 'field' && W.time < 14 && !W.cutscene) {

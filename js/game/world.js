@@ -353,8 +353,7 @@
       DL.profile.checkpoint = { region: this.R.id, shrine: s.id };
       A('save');
       FX.burst(s.x, s.y - 20, { n: 30, colors: ['#9ff3ff', '#ffffff'], spd: 80, life: 0.9, grav: -40, size: 2, glow: true });
-      DL.Save.write();
-      DL.Save.autoMsg = 'Jogo salvo no santuário'; DL.Save.autoT = 2.2;
+      if (DL.Save.write()) { DL.Save.autoMsg = 'Jogo salvo no santuário'; DL.Save.autoT = 2.2; }
       DL.Game.openShrine();
     }
 
