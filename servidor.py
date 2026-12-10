@@ -85,7 +85,7 @@ class Conn:
                 n = struct.unpack(">Q", self.recv_exact(8))[0]
             mask = self.recv_exact(4) if b2 & 0x80 else b"\0\0\0\0"
             raw = self.recv_exact(n)
-            chunk = bytes(c ^ mask[i % 4] for i, c in enumerate(raw)) if b2 & 0x80 else raw
+            chunk = unmask(raw, mask) if b2 & 0x80 else raw
             if op == 0x8:
                 raise ConnectionError("close")
             if op == 0x9:  # ping -> pong
@@ -99,6 +99,19 @@ class Conn:
             data += chunk
             if fin:
                 return first_op, data
+
+
+def unmask(raw, mask):
+    """Desfaz a máscara do WebSocket de uma vez só, com inteiros grandes.
+
+    Byte a byte em Python, um quadro de imagem de 300 KB levava dezenas de milissegundos
+    no anfitrião a cada envio; assim é feito em C pelo próprio Python.
+    """
+    n = len(raw)
+    if not n:
+        return raw
+    key = (mask * (n // 4 + 1))[:n]
+    return (int.from_bytes(raw, "big") ^ int.from_bytes(key, "big")).to_bytes(n, "big")
 
 
 class Room:

@@ -46,8 +46,10 @@ class WS:
         head = bytes([0x82 if binary else 0x81])
         if n < 126:
             head += bytes([0x80 | n])
-        else:
+        elif n < 65536:
             head += bytes([0x80 | 126]) + struct.pack(">H", n)
+        else:
+            head += bytes([0x80 | 127]) + struct.pack(">Q", n)
         self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
 
     def _exact(self, n):
@@ -118,6 +120,10 @@ class TestServidor(unittest.TestCase):
         frame = os.urandom(3000)
         host.send(frame, binary=True)
         self.assertEqual(guest.recv(), frame)
+        # quadro grande (tela inteira) chega idêntico
+        big = os.urandom(300_000)
+        host.send(big, binary=True)
+        self.assertEqual(guest.recv(), big)
         host.send({"t": "music", "n": "boss"})
         self.assertEqual(guest.recv(), {"t": "music", "n": "boss"})
 
@@ -130,6 +136,18 @@ class TestServidor(unittest.TestCase):
         guest.close()
         self.assertEqual(host.recv(), {"t": "leave", "id": joined["id"]})
         host.close()
+
+
+class TestMascara(unittest.TestCase):
+    def test_unmask_igual_ao_byte_a_byte(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("servidor", os.path.join(ROOT, "servidor.py"))
+        srv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(srv)
+        for n in (0, 1, 3, 4, 5, 127, 70_000):
+            raw, mask = os.urandom(n), os.urandom(4)
+            esperado = bytes(c ^ mask[i % 4] for i, c in enumerate(raw))
+            self.assertEqual(srv.unmask(raw, mask), esperado, n)
 
 
 if __name__ == "__main__":
