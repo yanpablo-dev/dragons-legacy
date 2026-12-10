@@ -404,6 +404,22 @@ test('Nova Jornada+: arquivo, legado, inimigos mais fortes', () => {
   assert(DL.Save.archived().length >= 1);
 });
 
+test('arquivo da Nova Jornada+ descarta campanhas antigas quando o espaço acaba', () => {
+  const orig = localStorage.setItem;
+  const camp = (lvl) => { const p = JSON.parse(JSON.stringify(DL.profile)); p.heroes[p.active].lvl = lvl; return p; };
+  localStorage.removeItem('dragonslegacy_arquivo_v1');
+  for (const lvl of [10, 20, 30]) assert(DL.Save.archive(camp(lvl)));
+  // simula um limite: só cabem 2 campanhas no arquivo
+  localStorage.setItem = (k, v) => {
+    if (k === 'dragonslegacy_arquivo_v1' && JSON.parse(v).length > 2) throw new Error('QuotaExceededError');
+    orig(k, v);
+  };
+  try {
+    assert(DL.Save.archive(camp(40)));
+  } finally { localStorage.setItem = orig; }
+  assert.deepStrictEqual(DL.Save.archived().map((a) => a.lvl), [30, 40]);
+});
+
 test('telas e menus desenham sem erro', () => {
   G.screenName = 'title';
   for (const s of ['title', 'gallery', 'heroselect', 'worldmap', 'credits']) {

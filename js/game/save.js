@@ -68,8 +68,18 @@
       const list = Save.archived();
       list.push({ at: Date.now(), ngp: p.ngp || 0, god: p.divine ? p.divine.god : null, hero: p.active, lvl: p.heroes[p.active].lvl, time: p.stats.time, data: p });
       while (list.length > 6) list.shift();
-      localStorage.setItem(AKEY, JSON.stringify(list));
-      return true;
+      // campanhas inteiras ocupam espaço: se o navegador recusar, descarta as mais antigas
+      // em vez de perder a mais recente (o salvamento principal divide o mesmo espaço)
+      while (list.length) {
+        try {
+          localStorage.setItem(AKEY, JSON.stringify(list));
+          return true;
+        } catch (e) {
+          if (list.length === 1) throw e;
+          list.shift();
+        }
+      }
+      return false;
     } catch (e) { console.warn('Falha ao arquivar', e); return false; }
   };
   Save.archived = function () {
