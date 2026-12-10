@@ -100,6 +100,13 @@ class TestServidor(unittest.TestCase):
         self.assertEqual(info["port"], self.port)
         self.assertIsInstance(info["ips"], list)
 
+    def test_mensagem_grande_demais_fecha_a_conexao(self):
+        ws = WS(self.port)
+        # cabeçalho anunciando 100 MB, sem enviar o conteúdo
+        ws.s.sendall(bytes([0x82, 0x80 | 127]) + struct.pack(">Q", 100 * 1024 * 1024) + os.urandom(4))
+        self.assertEqual(ws.s.recv(1), b"")  # o servidor encerrou
+        ws.close()
+
     def test_anfitriao_e_convidado(self):
         host = WS(self.port)
         host.send({"t": "host"})

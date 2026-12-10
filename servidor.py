@@ -27,6 +27,8 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 3300
 ROOT = os.path.dirname(os.path.abspath(__file__))
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_GUESTS = 3
+# maior mensagem aceita (um quadro da tela fica bem abaixo disso); acima, a conexão é fechada
+MAX_MESSAGE = 8 * 1024 * 1024
 
 
 class Conn:
@@ -83,6 +85,9 @@ class Conn:
                 n = struct.unpack(">H", self.recv_exact(2))[0]
             elif n == 127:
                 n = struct.unpack(">Q", self.recv_exact(8))[0]
+            if len(data) + n > MAX_MESSAGE:
+                # sem este limite, um cabeçalho dizendo "gigabytes" faria o servidor tentar guardar tudo
+                raise ConnectionError("mensagem grande demais")
             mask = self.recv_exact(4) if b2 & 0x80 else b"\0\0\0\0"
             raw = self.recv_exact(n)
             chunk = unmask(raw, mask) if b2 & 0x80 else raw
