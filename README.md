@@ -154,14 +154,16 @@ Saque, ouro e progresso ficam na campanha de quem hospeda.
 ## Testes
 
 ```bash
-node tests/smoke.test.js        # 21 testes: o jogo inteiro roda sem navegador
-python tests/test_servidor.py   # servidor do co-op: arquivos, /netinfo e WebSocket
+node tests/smoke.test.js        # 32 testes: o jogo inteiro roda sem navegador
+python tests/test_servidor.py   # 5 testes do servidor do co-op: arquivos, /netinfo e WebSocket
 ```
 
 O primeiro carrega todos os scripts com um canvas simulado e joga uma partida acelerada, com comandos aleatórios,
 em cada região e contra cada chefe (incluindo as três fases de Maldrak). Também testa salvar e carregar, progressão,
-equipamentos, quatro jogadores no co-op (queda e renascimento) e o desenho de todas as telas e menus.
-O segundo sobe o servidor e simula um anfitrião e um convidado trocando comandos, imagem e eventos.
+equipamentos, quatro jogadores no co-op (queda e renascimento), o aviso quando o navegador não deixa salvar,
+o arquivo da Nova Jornada+ com pouco espaço e o desenho de todas as telas e menus.
+O segundo sobe o servidor e simula um anfitrião e um convidado trocando comandos, imagem (inclusive quadros de
+300 KB) e eventos, e confere que mensagens acima de 8 MB derrubam só a conexão de quem enviou.
 Os dois rodam no GitHub Actions em Ubuntu e Windows.
 
 ## Estrutura
