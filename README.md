@@ -209,7 +209,7 @@ F6 enche vida/mana/ultimate e F7 leva ao Covil de Maldrak.
 
 ## Autor
 
-Desenvolvido por Yan Pablo.
+Desenvolvido por Yan Pablo e Guilherme Alfeu.
 
 ## Licença
 
